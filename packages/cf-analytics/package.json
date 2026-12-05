@@ -10,7 +10,8 @@
   "scripts": {
     "fetch-extension": "sh scripts/fetch-extension.sh",
     "serve": "node --experimental-strip-types src/engine/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1"

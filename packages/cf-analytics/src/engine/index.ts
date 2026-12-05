@@ -39,7 +39,9 @@ export async function serve(options: EngineOptions & { port?: number; token?: st
     throw error;
   }
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const timer = setInterval(() => { void engine.sweep().catch(console.error); }, 60000);
   return { url, token, db: Analytics.connect({ url, token }), async close() {
+    clearInterval(timer);
     await new Promise<void>(resolve => server.close(() => resolve()));
     await engine.close();
   } };

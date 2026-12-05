@@ -13,6 +13,7 @@ import { guard, splitStatements, tablesReferenced, tokenize, type Statement } fr
 
 const MD = "__ducklake_metadata_lake";
 const READ_KINDS = new Set(["SELECT", "EXPLAIN"]);
+const FORK_KINDS = new Set(["SELECT", "EXPLAIN", "CREATE", "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "MERGE_INTO"]);
 /** The unscoped handle may run anything except statements that would change the shared connection itself. */
 const ADMIN_DENIED = new Set(["TRANSACTION", "ATTACH", "DETACH", "SET", "VARIABLE_SET", "LOAD", "COPY_DATABASE"]);
 const MAX_SCOPE_SESSIONS = 64;
@@ -23,6 +24,41 @@ export interface EngineOptions {
   now?: () => number;
   /** Path to `ducklake.duckdb_extension`. See `loadDuckLake` for the fallbacks. */
   extensionPath?: string;
+}
+
+interface ForkRecord {
+  id: string;
+  name: string;
+  parent: string | null;
+  scope: ScopeVars | null;
+  access: Access | "admin";
+  base: number;
+  /** Private schema in the lake: `fork_<id>`. Created on first use, so opening a fork writes nothing to the catalog. */
+  schema: string;
+  materialized: boolean;
+  /** Visible table -> the SELECT its pinned view runs. Kept so a restarted engine can rebuild the views. */
+  pins: Record<string, string>;
+  /** Tables hidden because their row policy needs a variable the scope lacks. */
+  hidden: Record<string, string>;
+  status: ForkStatus;
+  createdAt: number;
+  expiresAt: number;
+  budget: number | null;
+  spent: number;
+  /** Spend by children that have no budget of their own, plus what budgeted children used before they closed. */
+  childSpent: number;
+  /** Budget carved out for open children. */
+  allocated: number;
+  generation: number;
+  seq: number;
+  statements: number;
+  read: string[];
+  /** A child fork promoted tables into this fork. Its own statement log no longer reproduces it. */
+  received: boolean;
+  requested?: ForkInfo["requested"];
+  promoted?: ForkInfo["promoted"];
+  final?: Diff;
+  filesRemoved?: number;
 }
 
 interface ScopeSession {
@@ -40,6 +76,12 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const literal = (value: string | number | boolean) =>
   typeof value === "string" ? quote(value) : typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : String(Number(value));
 
+function walk(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
+}
+
 export class Engine {
   readonly dataDir: string;
   private now: () => number;
@@ -49,9 +91,14 @@ export class Engine {
   private sys!: Session;
   /** Serialize work against the shared tables. */
   private admin!: Session;
+  private forks = new Map<string, ForkRecord>();
+  private sessions = new Map<string, Promise<Session>>();
+  private own = new Map<string, Map<string, string>>();
   private scopes = new Map<string, Promise<ScopeSession>>();
+  private families = new Map<string, Gate>();
+  private creating = new Gate();
   private policies: Record<string, string> = {};
-  private counters = { policy: 0, scope: 0 };
+  private counters = { fork: 0, policy: 0, scope: 0 };
 
   private constructor(options: EngineOptions) {
     this.dataDir = resolve(options.dataDir);
@@ -74,6 +121,8 @@ export class Engine {
     await this.sys.rows(`ATTACH ${quote(join(this.dataDir, "control.duckdb"))} AS ctl`);
     for (const ddl of [
       "CREATE TABLE IF NOT EXISTS ctl.kv (key VARCHAR PRIMARY KEY, value VARCHAR)",
+      "CREATE TABLE IF NOT EXISTS ctl.forks (id VARCHAR PRIMARY KEY, doc VARCHAR)",
+      "CREATE TABLE IF NOT EXISTS ctl.statements (fork VARCHAR, seq INTEGER, doc VARCHAR)",
     ]) await this.sys.rows(ddl);
     this.admin = new Session(await this.instance.connect());
     await this.admin.rows("USE lake.main");
@@ -82,10 +131,18 @@ export class Engine {
       if (key === "policies") this.policies = JSON.parse(value);
       else if (key === "counters") this.counters = { ...this.counters, ...JSON.parse(value), scope: 0 };
     }
+    for (const { doc } of await this.sys.rows<{ doc: string }>("SELECT doc FROM ctl.forks")) {
+      const fork = JSON.parse(doc) as ForkRecord;
+      this.forks.set(fork.id, fork);
+      // The pinned views live in DuckDB's in-memory catalog, so a restart rebuilds them from the record.
+      if (fork.status === "open") await this.createPins(fork);
+    }
   }
 
   async close(): Promise<void> {
+    for (const session of await Promise.all(this.sessions.values())) session.close();
     for (const scope of await Promise.all(this.scopes.values())) scope.session.close();
+    this.sessions.clear();
     this.scopes.clear();
     this.admin.close();
     this.sys.close();
@@ -101,7 +158,7 @@ export class Engine {
     return row!;
   }
 
-  /** Current catalog snapshot id. */
+  /** The current catalog snapshot id. Ids are catalog-wide: a write in any schema, including a fork's, advances them. */
   async snapshot(): Promise<number> {
     return (await this.current()).snapshot;
   }
@@ -115,6 +172,46 @@ export class Engine {
       [schema, snapshot],
     );
     return rows.map((r) => r.name);
+  }
+
+  /** Snapshots after `since`, with DuckLake's table ids resolved to `schema.table`. */
+  async snapshots(args: { since?: number } = {}): Promise<SnapshotInfo[]> {
+    const [snaps, tables] = await this.sys.lock(async () => [
+      await this.sys.rows<{ id: number; time: string; changes: Array<{ key: string; value: string[] }>; author: string | null; message: string | null }>(
+        `SELECT snapshot_id AS id, snapshot_time::VARCHAR AS time, changes, author, commit_message AS message
+           FROM lake.snapshots() WHERE snapshot_id > $1 ORDER BY snapshot_id`,
+        [args.since ?? -1],
+      ),
+      await this.sys.rows<{ id: number; name: string }>(
+        `SELECT DISTINCT t.table_id AS id, s.schema_name || '.' || t.table_name AS name
+           FROM ${MD}.ducklake_table t JOIN ${MD}.ducklake_schema s ON s.schema_id = t.schema_id`,
+      ),
+    ] as const);
+    const names = new Map(tables.map((t) => [String(t.id), t.name]));
+    return snaps.map((snap) => ({
+      id: snap.id,
+      time: snap.time,
+      changes: Object.fromEntries(
+        snap.changes.map(({ key, value }) => [key, value.map((v) => (/^\d+$/.test(v) && !key.startsWith("schemas_") ? names.get(v) ?? v : v))]),
+      ),
+      ...(snap.author ? { author: snap.author } : {}),
+      ...(snap.message ? { message: snap.message } : {}),
+    }));
+  }
+
+  /** Tables in `schema` that were created, written, altered or dropped after `snapshot`, with the first snapshot that did so. */
+  private async changedSince(schema: string, snapshot: number): Promise<Map<string, number>> {
+    const changed = new Map<string, number>();
+    for (const snap of await this.snapshots({ since: snapshot })) {
+      for (const [key, values] of Object.entries(snap.changes)) {
+        if (key.startsWith("schemas_")) continue;
+        for (const value of values) {
+          const dot = value.indexOf(".");
+          if (dot > 0 && value.slice(0, dot) === schema && !changed.has(value.slice(dot + 1))) changed.set(value.slice(dot + 1), snap.id);
+        }
+      }
+    }
+    return changed;
   }
 
   // ───────────────────────────── admin ─────────────────────────────
@@ -159,13 +256,13 @@ export class Engine {
 
   /**
    * The SELECT behind each view a scope sees: every table in `main` at `snapshot`, with its row
-   * policy applied.
+   * policy applied. `pinned` adds DuckLake's `AT (VERSION => n)`, which is what makes a fork a fork.
    */
-  private async viewsFor(scope: ScopeVars, snapshot: number): Promise<{ pins: Record<string, string>; hidden: Record<string, string> }> {
+  private async viewsFor(scope: ScopeVars | null, snapshot: number, pinned: boolean): Promise<Pick<ForkRecord, "pins" | "hidden">> {
     const pins: Record<string, string> = {};
     const hidden: Record<string, string> = {};
     for (const table of await this.tablesAt("main", snapshot)) {
-      let select = `SELECT * FROM lake.main.${ident(table)}`;
+      let select = `SELECT * FROM lake.main.${ident(table)}${pinned ? ` AT (VERSION => ${snapshot})` : ""}`;
       const policy = scope && this.policies[table];
       if (policy) {
         let missing: string | undefined;
@@ -226,7 +323,7 @@ export class Engine {
   /**
    * A query through a scope. The scope's connection can see one schema of views, one per shared
    * table, each carrying that table's row policy. Views are rebuilt when a policy or the catalog's
-   * schema changes.
+   * schema changes. Scope queries read current data; forks are what pin a snapshot.
    */
   async scopeQuery(args: { scope: ScopeVars; sql: string; params?: Params }): Promise<QueryResult> {
     const vars = this.checkVars(args.scope);
@@ -236,7 +333,7 @@ export class Engine {
       const current = await this.current();
       const stamp = `${this.counters.policy}:${current.schemaVersion}`;
       if (scope.built !== stamp) {
-        const { pins, hidden } = await this.viewsFor(vars, current.snapshot);
+        const { pins, hidden } = await this.viewsFor(vars, current.snapshot, false);
         await this.sys.lock(async () => {
           for (const [table, select] of Object.entries(pins)) await this.sys.rows(`CREATE OR REPLACE VIEW memory.${scope.schema}.${ident(table)} AS ${select}`);
           for (const table of scope.views) if (!(table in pins)) await this.sys.rows(`DROP VIEW IF EXISTS memory.${scope.schema}.${ident(table)}`);
@@ -257,6 +354,409 @@ export class Engine {
     return table ? new AnalyticsError("forbidden", `table ${table} is not visible here: ${hidden[table]}`, { rule: "policy", table }) : error;
   }
 
+  // ───────────────────────────── forks ─────────────────────────────
+
+  private get(id: string): ForkRecord {
+    const fork = this.forks.get(id);
+    if (!fork) throw new AnalyticsError("not_found", `no fork ${id}`);
+    return fork;
+  }
+
+  /** The fork, if it is open and unexpired. An expired fork is closed and its files removed on the way out. */
+  private async live(id: string): Promise<ForkRecord> {
+    const fork = this.get(id);
+    if (fork.status === "open" && fork.expiresAt <= this.now()) await this.family(fork).run(() => this.closeTree(fork, "expired"));
+    if (fork.status !== "open") throw new AnalyticsError("fork_closed", `fork ${fork.name} (${fork.id}) is ${fork.status}`, { status: fork.status });
+    return fork;
+  }
+
+  /** One gate per top-level fork and its descendants: promotion, re-run, discard and child creation take turns. */
+  private family(fork: ForkRecord): Gate {
+    let root = fork;
+    while (root.parent) root = this.get(root.parent);
+    let gate = this.families.get(root.id);
+    if (!gate) this.families.set(root.id, (gate = new Gate()));
+    return gate;
+  }
+
+  private children(fork: ForkRecord): ForkRecord[] {
+    return [...this.forks.values()].filter((f) => f.parent === fork.id && f.status === "open");
+  }
+
+  private async save(fork: ForkRecord): Promise<void> {
+    await this.sys.all("INSERT OR REPLACE INTO ctl.forks VALUES ($1, $2)", [fork.id, JSON.stringify(fork)]);
+  }
+
+  private info(fork: ForkRecord): ForkInfo {
+    const remaining = this.remaining(fork);
+    const tables = new Set([...Object.keys(fork.pins), ...(this.own.get(fork.id)?.values() ?? [])]);
+    return {
+      id: fork.id,
+      name: fork.name,
+      parent: fork.parent,
+      scope: fork.scope,
+      access: fork.access,
+      base: fork.base,
+      status: fork.status,
+      createdAt: iso(fork.createdAt),
+      expiresAt: iso(fork.expiresAt),
+      tables: [...tables].sort(),
+      budget: { seconds: fork.budget, spent: round(fork.spent + fork.childSpent), remaining: Number.isFinite(remaining) ? round(Math.max(0, remaining)) : null },
+      ...(fork.requested ? { requested: fork.requested } : {}),
+      ...(fork.promoted ? { promoted: fork.promoted } : {}),
+      ...(fork.filesRemoved !== undefined ? { filesRemoved: fork.filesRemoved } : {}),
+    };
+  }
+
+  /** Seconds left before a statement in this fork would be stopped: its own ceiling, or the nearest ancestor's. */
+  private remaining(fork: ForkRecord): number {
+    for (let f: ForkRecord | undefined = fork; f; f = f.parent ? this.forks.get(f.parent) : undefined) {
+      if (f.budget !== null) return f.budget - f.spent - f.childSpent - f.allocated;
+    }
+    return Infinity;
+  }
+
+  /** Adds child spend to ancestors, stopping at the first that has its own budget (it was carved from the next one up). */
+  private chargeAncestors(fork: ForkRecord, seconds: number): void {
+    for (let f = fork.parent ? this.forks.get(fork.parent) : undefined; f; f = f.parent ? this.forks.get(f.parent) : undefined) {
+      f.childSpent += seconds;
+      if (f.budget !== null) break;
+    }
+  }
+
+  private charge(fork: ForkRecord, seconds: number): void {
+    fork.spent += seconds;
+    if (fork.budget === null) this.chargeAncestors(fork, seconds);
+  }
+
+  /**
+   * Opens a fork. Nothing is copied and nothing is written to the catalog: the fork is a record
+   * with a base snapshot, plus views in DuckDB's in-memory catalog that pin each table to it.
+   */
+  async fork(args: {
+    name: string; snapshot?: number; scope?: ScopeVars | null; access?: Access; admin?: boolean; parent?: string; ttl?: string | number; budget?: { seconds: number };
+  }): Promise<ForkInfo> {
+    if (!args.name || typeof args.name !== "string") throw new AnalyticsError("bad_request", "a fork needs a name");
+    const parent = args.parent ? await this.live(args.parent) : null;
+    const create = async (): Promise<ForkInfo> => {
+      if (parent && parent.status !== "open") throw new AnalyticsError("fork_closed", `fork ${parent.name} (${parent.id}) is ${parent.status}`);
+      const scope = parent ? parent.scope : args.scope ? this.checkVars(args.scope) : null;
+      const access = parent ? parent.access : args.admin || !scope ? "admin" : args.access ?? "read";
+      const sameScope = (f: ForkRecord) => JSON.stringify(f.scope) === JSON.stringify(scope) && f.access === access;
+      const existing = [...this.forks.values()].find(
+        (f) => f.status === "open" && f.name === args.name && f.parent === (parent?.id ?? null) && sameScope(f) && f.expiresAt > this.now(),
+      );
+      if (existing) {
+        if (args.snapshot !== undefined && existing.base !== args.snapshot) {
+          throw new AnalyticsError("conflict", "The named fork already has a different base snapshot");
+        }
+        return this.info(existing);
+      }
+      const current = await this.snapshot();
+      const base = args.snapshot ?? current;
+      if (!Number.isSafeInteger(base) || base < 0 || base > current || (parent && args.snapshot !== undefined)) {
+        throw new AnalyticsError("bad_request", "Choose an existing snapshot for a top-level fork");
+      }
+      const ttl = parseDuration(args.ttl ?? "1 hour");
+
+      const seconds = args.budget?.seconds ?? null;
+      if (seconds !== null && !(seconds > 0)) throw new AnalyticsError("bad_request", "budget.seconds must be positive");
+      if (parent) {
+        const available = this.remaining(parent);
+        if (available <= 0 || (seconds !== null && seconds > available)) {
+          throw new AnalyticsError("budget_exceeded", `fork ${parent.name} has ${round(Math.max(0, available))}s of budget left; a child asked for ${seconds ?? "some"}`, {
+            remaining: round(Math.max(0, available)),
+          });
+        }
+        if (seconds !== null) parent.allocated += seconds;
+      }
+      const now = this.now();
+      const id = `f${++this.counters.fork}`;
+      const expires = now + ttl;
+      const fork: ForkRecord = {
+        id, name: args.name, parent: parent?.id ?? null, scope, access,
+        base, schema: `fork_${id}`, materialized: false, pins: {}, hidden: {},
+        status: "open", createdAt: now, expiresAt: parent ? Math.min(expires, parent.expiresAt) : expires,
+        budget: seconds, spent: 0, childSpent: 0, allocated: 0,
+        generation: 0, seq: 0, statements: 0, read: [], received: false,
+      };
+      await this.derivePins(fork);
+      await this.createPins(fork);
+      this.forks.set(id, fork);
+      await this.saveKv("counters");
+      await this.save(fork);
+      if (parent) await this.save(parent);
+      return this.info(fork);
+    };
+    return this.creating.run(() => (parent ? this.family(parent).run(create) : create()));
+  }
+
+  /**
+   * What the fork sees at its base. From the shared tables: each table pinned to the base snapshot,
+   * with the scope's row policies. From a parent fork: the parent's own tables pinned to the base,
+   * over the parent's pins.
+   */
+  private async derivePins(fork: ForkRecord): Promise<void> {
+    if (!fork.parent) {
+      Object.assign(fork, await this.viewsFor(fork.scope, fork.base, true));
+      return;
+    }
+    const parent = this.get(fork.parent);
+    const pins = { ...parent.pins };
+    for (const table of await this.tablesAt(parent.schema, fork.base)) {
+      pins[table] = `SELECT * FROM lake.${ident(parent.schema)}.${ident(table)} AT (VERSION => ${fork.base})`;
+    }
+    Object.assign(fork, { pins, hidden: { ...parent.hidden } });
+  }
+
+  private async createPins(fork: ForkRecord): Promise<void> {
+    await this.sys.lock(async () => {
+      await this.sys.rows(`CREATE SCHEMA IF NOT EXISTS memory.pin_${fork.id}`);
+      for (const [table, select] of Object.entries(fork.pins)) {
+        await this.sys.rows(`CREATE OR REPLACE VIEW memory.pin_${fork.id}.${ident(table)} AS ${select}`);
+      }
+    });
+  }
+
+  /** The fork's connection: private schema first, pinned views second. Its schema is created in the lake on first use. */
+  private session(fork: ForkRecord): Promise<Session> {
+    let pending = this.sessions.get(fork.id);
+    if (!pending) {
+      pending = (async () => {
+        if (!fork.materialized) {
+          await this.sys.all(`CREATE SCHEMA IF NOT EXISTS lake.${fork.schema}`);
+          fork.materialized = true;
+          await this.save(fork);
+        }
+        const session = new Session(await this.instance.connect());
+        await session.rows(`USE lake.${fork.schema}`);
+        await session.rows(`SET search_path = 'lake.${fork.schema},memory.pin_${fork.id}'`);
+        return session;
+      })();
+      this.sessions.set(fork.id, pending);
+    }
+    return pending;
+  }
+
+  /** Tables the fork has written in its private schema, keyed by lower-cased name. */
+  private async ownTables(fork: ForkRecord): Promise<Map<string, string>> {
+    const rows = fork.materialized
+      ? await this.sys.all<{ name: string }>(
+          "SELECT table_name AS name FROM information_schema.tables WHERE table_catalog = 'lake' AND table_schema = $1 AND table_type = 'BASE TABLE' ORDER BY 1",
+          [fork.schema],
+        )
+      : [];
+    const own = new Map(rows.map((r) => [r.name.toLowerCase(), r.name]));
+    this.own.set(fork.id, own);
+    return own;
+  }
+
+  async forkQuery(args: { id: string; sql: string; params?: Params }): Promise<QueryResult> {
+    const fork = await this.live(args.id);
+    const statements = this.split(args.sql, args.params);
+    const session = await this.session(fork);
+    return session.lock(async () => {
+      if (fork.status !== "open") throw new AnalyticsError("fork_closed", `fork ${fork.name} (${fork.id}) is ${fork.status}`);
+      let last!: Executed;
+      let ms = 0;
+      for (const statement of statements) {
+        const started = performance.now();
+        last = await this.runInFork(fork, session, statement, args.params, false);
+        ms += performance.now() - started;
+      }
+      return { columns: last.columns, rows: last.rows, stats: { ms: round(ms), snapshot: fork.base, changed: last.changed } };
+    });
+  }
+
+  /** One statement in a fork: guarded, stopped at the budget ceiling, timed, and logged. The caller holds the session. */
+  private async runInFork(fork: ForkRecord, session: Session, statement: Statement, params: Params | undefined, replay: boolean): Promise<Executed> {
+    guard(statement.tokens, "write");
+    const remaining = this.remaining(fork);
+    if (remaining <= 0) {
+      throw new AnalyticsError("budget_exceeded", `fork ${fork.name} has used its budget of compute-seconds`, { spent: round(fork.spent + fork.childSpent) });
+    }
+    const own = this.own.get(fork.id) ?? (await this.ownTables(fork));
+    const inputs = new Map(Object.keys(fork.pins).filter((t) => !own.has(t.toLowerCase())).map((t) => [t.toLowerCase(), t]));
+    const read = tablesReferenced(statement.tokens, inputs);
+
+    let stopped = false;
+    const timer = Number.isFinite(remaining)
+      ? setTimeout(() => {
+          stopped = true;
+          session.conn.interrupt();
+        }, remaining * 1000)
+      : undefined;
+    const started = performance.now();
+    let result: Executed | undefined;
+    let failure: unknown;
+    try {
+      result = await session.execute(statement.text, params, FORK_KINDS);
+    } catch (error) {
+      failure = stopped
+        ? new AnalyticsError("budget_exceeded", `fork ${fork.name} reached its budget of ${fork.budget ?? "its parent's"} compute-seconds; the statement was stopped`)
+        : this.explainHidden(error, fork.hidden);
+    } finally {
+      clearTimeout(timer);
+    }
+    const ms = performance.now() - started;
+    this.charge(fork, ms / 1000);
+
+    if (result && !READ_KINDS.has(result.kind)) {
+      await this.ownTables(fork);
+      // DROP VIEW or ALTER VIEW can resolve to a pinned view. Put back whatever is missing.
+      if (result.kind === "DROP" || result.kind === "ALTER") await this.createPins(fork);
+    }
+    if (result) fork.read = [...new Set([...fork.read, ...read])].sort();
+    fork.statements++;
+    const record: StatementRecord = {
+      seq: ++fork.seq, generation: fork.generation, sql: statement.text, ...(params ? { params } : {}),
+      kind: result?.kind ?? "ERROR", read, ms: round(ms), rows: result ? (READ_KINDS.has(result.kind) ? result.rows.length : result.changed) : 0,
+      at: iso(this.now()), ...(replay ? { replay } : {}), ...(failure ? { error: failure instanceof Error ? failure.message : String(failure) } : {}),
+    };
+    await this.sys.all("INSERT INTO ctl.statements VALUES ($1, $2, $3)", [fork.id, record.seq, JSON.stringify(record)]);
+    await this.save(fork);
+    for (const ancestor of this.ancestors(fork)) await this.save(ancestor);
+    if (failure) throw failure;
+    return result!;
+  }
+
+  private ancestors(fork: ForkRecord): ForkRecord[] {
+    const out: ForkRecord[] = [];
+    for (let f = fork.parent ? this.forks.get(fork.parent) : undefined; f; f = f.parent ? this.forks.get(f.parent) : undefined) out.push(f);
+    return out;
+  }
+
+  private targetSchema(fork: ForkRecord): string {
+    return fork.parent ? this.get(fork.parent).schema : "main";
+  }
+
+  private async computeDiff(fork: ForkRecord, samples = 0): Promise<Diff> {
+    const own = [...(await this.ownTables(fork)).values()];
+    const pinned = new Set([...Object.keys(fork.pins), ...Object.keys(fork.hidden)].map((t) => t.toLowerCase()));
+    const moved = await this.changedSince(this.targetSchema(fork), fork.base);
+    const diff: Diff = {
+      base: fork.base,
+      added: own.filter((t) => !pinned.has(t.toLowerCase())),
+      changed: own.filter((t) => pinned.has(t.toLowerCase())),
+      dropped: [],
+      rows: {},
+      schema: {},
+      read: fork.read,
+      stale: fork.read.filter((t) => moved.has(t)),
+      conflicts: own.filter((t) => moved.has(t)),
+      cost: { seconds: round(fork.spent + fork.childSpent) },
+      statements: fork.statements,
+    };
+    await this.sys.lock(async () => {
+      for (const table of own) {
+        const from = `lake.${fork.schema}.${ident(table)}`;
+        diff.rows[table] = (await this.sys.rows<{ n: number }>(`SELECT count(*) AS n FROM ${from}`))[0]!.n;
+        diff.schema[table] = await this.sys.rows<Column>(
+          "SELECT column_name AS name, data_type AS type FROM information_schema.columns WHERE table_catalog = 'lake' AND table_schema = $1 AND table_name = $2 ORDER BY ordinal_position",
+          [fork.schema, table],
+        );
+        if (samples > 0) (diff.samples ??= {})[table] = await this.sys.rows(`SELECT * FROM ${from} LIMIT ${Math.min(Math.floor(samples), 20)}`);
+      }
+    });
+    return diff;
+  }
+
+  /** A summary of what the fork changed, sized for a reviewer: names, row counts, columns. Sample rows on request. */
+  async diff(args: { id: string; samples?: number }): Promise<Diff> {
+    const fork = this.get(args.id);
+    if (fork.status !== "open") {
+      if (fork.final) return fork.final;
+      throw new AnalyticsError("fork_closed", `fork ${fork.name} (${fork.id}) is ${fork.status}`);
+    }
+    await this.live(args.id);
+    return this.computeDiff(fork, args.samples);
+  }
+
+  async log(args: { id: string }): Promise<ForkLog> {
+    const fork = this.get(args.id);
+    const rows = await this.sys.all<{ doc: string }>("SELECT doc FROM ctl.statements WHERE fork = $1 ORDER BY seq", [fork.id]);
+    return {
+      fork: this.info(fork),
+      statements: rows.map((r) => JSON.parse(r.doc) as StatementRecord),
+      read: fork.read,
+      cost: { seconds: round(fork.spent + fork.childSpent) },
+      snapshots: { base: fork.base, ...(fork.promoted ? { promoted: fork.promoted.snapshot } : {}) },
+    };
+  }
+
+  async forkInfo(args: { id: string }): Promise<ForkInfo> {
+    return this.info(this.get(args.id));
+  }
+
+  async listForks(args: { status?: ForkStatus } = {}): Promise<ForkInfo[]> {
+    return [...this.forks.values()].filter((f) => !args.status || f.status === args.status).map((f) => this.info(f));
+  }
+
+  /** Drops the fork's schema from the catalog and deletes the files only it wrote. Returns how many files were removed. */
+  private async dropForkSchema(fork: ForkRecord): Promise<number> {
+    if (!fork.materialized) return 0;
+    const [row] = await this.sys.all<{ path: string; relative: boolean }>(
+      `SELECT path, path_is_relative AS relative FROM ${MD}.ducklake_schema WHERE schema_name = $1 ORDER BY begin_snapshot DESC LIMIT 1`,
+      [fork.schema],
+    );
+    await this.sys.all(`DROP SCHEMA IF EXISTS lake.${fork.schema} CASCADE`);
+    // DuckLake keeps a dropped table's files until its snapshots are expired, and expiring snapshots
+    // would break other forks' pins. A fork's files were never visible to anyone else, so they are
+    // removed directly.
+    const root = join(this.dataDir, "data");
+    const dir = row ? resolve(row.relative ? join(root, row.path) : row.path) : join(root, fork.schema);
+    if (!dir.startsWith(root + sep) || !existsSync(dir)) return 0;
+    const files = walk(dir);
+    rmSync(dir, { recursive: true, force: true });
+    return files.length;
+  }
+
+  /** Closes a fork and its descendants. The caller holds the family gate. */
+  private async closeTree(fork: ForkRecord, status: Exclude<ForkStatus, "open">): Promise<void> {
+    if (fork.status !== "open") return;
+    for (const child of this.children(fork)) await this.closeTree(child, status === "promoted" ? "discarded" : status);
+    fork.final ??= await this.computeDiff(fork).catch(() => undefined);
+    fork.status = status;
+    const pending = this.sessions.get(fork.id);
+    if (pending) {
+      const session = await pending;
+      session.conn.interrupt();
+      await session.lock(async () => session.close());
+      this.sessions.delete(fork.id);
+    }
+    this.own.delete(fork.id);
+    await this.sys.all(`DROP SCHEMA IF EXISTS memory.pin_${fork.id} CASCADE`);
+    fork.filesRemoved = await this.dropForkSchema(fork);
+
+    const parent = fork.parent ? this.forks.get(fork.parent) : undefined;
+    if (parent && fork.budget !== null) {
+      // Return the unspent part of the child's allocation; what it used stays deducted.
+      parent.allocated -= fork.budget;
+      parent.childSpent += fork.spent + fork.childSpent;
+      if (parent.budget === null) this.chargeAncestors(parent, fork.spent + fork.childSpent);
+    }
+    if (parent) await this.save(parent);
+    await this.save(fork);
+    if (!fork.parent) this.families.delete(fork.id);
+  }
+
+  async discard(args: { id: string }): Promise<ForkInfo> {
+    const fork = this.get(args.id);
+    await this.family(fork).run(() => this.closeTree(fork, "discarded"));
+    return this.info(fork);
+  }
+
+  /** Closes every fork whose time-to-live has passed and removes its files. The server calls this on a timer. */
+  async sweep(): Promise<ForkInfo[]> {
+    const expired: ForkInfo[] = [];
+    for (const fork of [...this.forks.values()]) {
+      if (fork.status !== "open" || fork.expiresAt > this.now()) continue;
+      await this.family(fork).run(() => this.closeTree(fork, "expired"));
+      expired.push(this.info(fork));
+    }
+    return expired;
+  }
+
   // ───────────────────────────── dispatch ─────────────────────────────
 
   /** One entry point for the HTTP server: an operation name and its JSON arguments. */
@@ -264,8 +764,17 @@ export class Engine {
     switch (op) {
       case "query": return this.query(args.sql, args.params);
       case "snapshot": return { snapshot: await this.snapshot() };
+      case "snapshots": return this.snapshots(args);
       case "policy.set": return this.setPolicy(args.table, args.predicate ?? null).then(() => ({ ok: true }));
       case "scope.query": return this.scopeQuery(args);
+      case "fork.open": return this.fork(args);
+      case "fork.query": return this.forkQuery(args);
+      case "fork.diff": return this.diff(args);
+      case "fork.discard": return this.discard(args);
+      case "fork.log": return this.log(args);
+      case "fork.info": return this.forkInfo(args);
+      case "fork.list": return this.listForks(args);
+      case "sweep": return this.sweep();
       default: throw new AnalyticsError("not_found", `no operation ${op}`);
     }
   }

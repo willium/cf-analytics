@@ -54,6 +54,36 @@ export class Analytics {
     const { access = "read", ...scope } = options;
     return {
       query: (sql: string, params?: Params) => this.call<QueryResult>("scope.query", { scope, sql, params }),
+      fork: (options: ForkOptions) => this.openFork({ ...options, scope, access }),
     };
   }
+
+  async openFork(options: ForkOptions & { scope?: ScopeVars; access?: Access; parent?: string }) {
+    const info = await this.call<ForkInfo>("fork.open", options);
+    return new Fork(this, info);
+  }
+}
+
+export class Fork {
+  readonly db: Analytics;
+  readonly id: string;
+  readonly base: number;
+
+  constructor(db: Analytics, info: ForkInfo) {
+    this.db = db;
+    this.id = info.id;
+    this.base = info.base;
+  }
+
+  query(sql: string, params?: Params) {
+    return this.db.call<QueryResult>("fork.query", { id: this.id, sql, params });
+  }
+
+  fork(options: ForkOptions): Promise<Fork> {
+    return this.db.openFork({ ...options, parent: this.id });
+  }
+
+  diff() { return this.db.call<Diff>("fork.diff", { id: this.id }); }
+  log() { return this.db.call<ForkLog>("fork.log", { id: this.id }); }
+  discard() { return this.db.call<ForkInfo>("fork.discard", { id: this.id }); }
 }

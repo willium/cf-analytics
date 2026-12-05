@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cloudflare for data work</title>
-<meta name="description" content="A proposal to extend Basin from storage and scans into a place where analytical work gets done: a database behind a Worker binding, compute per tenant and per agent, data jobs, and forks.">
+<title>Cloudflare Basin as an analytical environment</title>
+<meta name="description" content="A proposal for joining application events, production records, and billing data on Cloudflare. Explore managed sources, DuckDB compute, analytical forks, and the local prototype.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.5 22H9.2a5.2 5.2 0 0 1-.8-10.3A7 7 0 0 1 21.8 10a4.8 4.8 0 0 1 1.7 12Z' fill='%23F6821F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: light;
@@ -17,8 +17,8 @@
     --surface-2: #F1F3F7;
     --border: #DCE1E9;
     --border-strong: #C2CAD6;
-    --ink: #133139;
-    --ink-2: #43575e;
+    --ink: #0F172A;
+    --ink-2: #334155;
     --ink-3: #64748B;
 
     --cf: #F6821F;
@@ -42,8 +42,8 @@
     --red-soft: #FEF2F2;
     --red-border: #FECACA;
 
-    --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 
   * { box-sizing: border-box; }
@@ -78,7 +78,7 @@
     background: var(--bg);
   }
   .topbar-inner {
-    max-width: 1192px;
+    max-width: 1120px;
     margin: 0 auto;
     padding: 11px 24px;
     display: flex;
@@ -107,9 +107,9 @@
 
   /* ---- Document Shell ---- */
   .doc {
-    max-width: 1192px;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 0 24px 64px;
+    padding: 32px 24px 64px;
   }
 
   .text { max-width: 84ch; margin: 0 0 8px; color: var(--ink-2); }
@@ -118,66 +118,19 @@
 
   /* Document Sections */
   section.sec {
-    border-top: 1px solid #c9d9da;
-    padding-top: clamp(24px, 3.5vw, 50px);
-    margin-bottom: clamp(36px, 4.5vw, 68px);
+    margin-bottom: 32px;
   }
   section.sec:last-child { margin-bottom: 0; }
   .sec-title {
     margin: 0 0 10px;
-    font-size: clamp(30px, 3.6vw, 48px);
-    line-height: 1.15;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 700;
     letter-spacing: -0.02em;
   }
 
   /* ---- Embedded Architecture Figure ---- */
   /* No frame: the tabs and the diagram sit on the page and use its full width. */
   .figure { margin: 0; }
-  .scenario-flow {
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px;
-    margin: 12px 0 0;
-    padding: 0;
-  }
-  .scenario-flow > li {
-    position: relative;
-    padding: 12px 16px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .scenario-flow > li + li::before {
-    content: "→";
-    position: absolute;
-    left: -32px;
-    top: 50%;
-    width: 32px;
-    transform: translateY(-50%);
-    text-align: center;
-    color: var(--ink-3);
-  }
-  .scenario-flow h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .scenario-flow h3 svg { flex: none; }
-  .scenario-flow dl { margin: 0; }
-  .scenario-flow dt, .scenario-flow label { font-size: 12px; font-weight: 600; }
-  .scenario-flow dd { margin: 1px 0 7px; font-size: 12px; color: var(--ink-2); }
-  .scenario-flow dd:last-child { margin-bottom: 0; }
-  .scenario-flow code { overflow-wrap: anywhere; }
-  .rule-flow { list-style: none; margin: 0; padding: 0; }
-  .rule-flow li { position: relative; padding: 6px 8px; border: 1px solid #CBD5E1; border-radius: 5px; background: var(--surface); font-size: 12px; }
-  .rule-flow li + li { margin-top: 18px; }
-  .rule-flow li + li::before { content: "↓"; position: absolute; left: 0; right: 0; top: -18px; line-height: 18px; text-align: center; color: var(--ink-3); }
-  .rule-flow strong { display: block; font-weight: 600; }
-  .rule-flow span { color: var(--ink-2); }
-  .scenario-flow select { display: block; width: 100%; margin: 4px 0 10px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
-  .event-preview { margin: 8px 0 0; border-top: 1px solid var(--border); padding-top: 7px; font-size: 12px; }
-  .scenario-flow .params { display: block; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); font: 12px var(--mono); color: var(--ink-3); }
-  @media (max-width: 700px) {
-    .scenario-flow { grid-template-columns: 1fr; gap: 22px; }
-    .scenario-flow > li + li::before { content: "↓"; left: 16px; top: -22px; width: auto; transform: none; }
-  }
   .fig-bar { margin: 0 0 12px; }
   .view-tabs {
     position: relative;
@@ -319,7 +272,7 @@
     color: var(--ink-3);
   }
   .footer-inner {
-    max-width: 1144px;
+    max-width: 1072px;
     margin: 0 auto;
     display: flex;
     flex-wrap: wrap;
@@ -335,83 +288,27 @@
   @media (prefers-reduced-motion: reduce) {
     .stage-group, .view-tabs.ready .tab-indicator { transition: none; }
   }
-  .opening {
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    align-items: center;
-    gap: clamp(32px, 6vw, 90px);
-    padding: clamp(32px, 5vw, 76px) 0 clamp(42px, 6vw, 84px);
-  }
-  .opening-copy h1 {
-    font-size: clamp(52px, 6vw, 86px);
-    line-height: .99;
-    font-weight: 600;
-    letter-spacing: -.065em;
-    text-wrap: balance;
-    margin: 0 0 24px;
-  }
-  .opening-copy p { max-width: 48ch; font-size: 17px; line-height: 1.55; color: var(--ink-2); margin: 0 0 12px; }
-  .primary-link, .paper-link { display: inline-block; font-size: 14px; font-weight: 600; }
-  .primary-link { padding: 10px 18px; background: #164f58; color: white; border-radius: 5px; margin: 13px 16px 0 0; }
-  .primary-link:hover { background: #0d3e48; text-decoration: none; }
-  .paper-link { color: #125a65; text-decoration: underline; text-underline-offset: 4px; }
-  :focus-visible { outline: 3px solid #318298; outline-offset: 3px; }
 
-  .experiment {
-    margin: 0;
-    min-width: 0;
-    padding: clamp(20px, 2.6vw, 34px);
-    background: #163f48;
-    border-radius: 16px;
-    color: #f2fafb;
-  }
-  .experiment h2 { margin: 0; font-weight: 500; font-size: clamp(24px, 2.4vw, 33px); letter-spacing: -.035em; line-height: 1.15; }
-  .experiment p { margin: 8px 0 18px; max-width: 42ch; font-size: 14px; line-height: 1.45; color: #c1d9db; }
-  .experiment fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
-  .plot-key { display: flex; justify-content: space-between; padding: 0 8px 6px; font-size: 12px; color: #c1d9db; }
-  .fork-row { position: relative; display: grid; grid-template-columns: 5ch 1fr 3ch; align-items: center; gap: 14px; min-height: 28px; padding: 4px 8px; border-radius: 4px; cursor: pointer; font: 13px/1.3 var(--mono); }
-  .fork-row input { position: absolute; opacity: 0; }
-  .fork-row:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 1px; }
-  .fork-row:hover, .fork-row:has(:checked) { background: #295860; }
-  .bar-track { display: block; height: 10px; overflow: hidden; background: repeating-linear-gradient(90deg,#305961 0 calc(10% - 3px),transparent calc(10% - 3px) 10%); }
-  .bar-track span { display: block; height: 100%; width: calc(var(--cells) * 10%); background: repeating-linear-gradient(90deg,#80c1c5 0 calc(100% / var(--cells) - 3px),transparent calc(100% / var(--cells) - 3px) calc(100% / var(--cells))); }
-  .fork-row:has(:checked) .bar-track span { background-image: repeating-linear-gradient(90deg,#ffb063 0 calc(100% / var(--cells) - 3px),transparent calc(100% / var(--cells) - 3px) calc(100% / var(--cells))); }
-  .threshold { white-space: nowrap; }
-  .row-count { text-align: right; }
-  .fork-row:has(:checked) .row-count { color: #ffbe80; font-weight: 600; }
-  .plot-output { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; border-top: 1px solid #41656c; padding-top: 12px; margin-top: 12px; }
-  .plot-output code, .plot-output output { padding: 0; color: #c1d9db; background: none; font: 12px var(--mono); }
-  .plot-output output { color: #ffbe80; }
-  .intro { max-width: 66ch; color: var(--ink-2); font-size: 17px; margin: 0 0 22px; }
-  .workload-layout, .local-run { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: clamp(28px, 5vw, 72px); }
-  .workflow > h3, .api-step > h3 { font-size: 21px; letter-spacing: -.025em; line-height: 1.25; margin: 0 0 10px; }
-  .workflow .scenario-flow { display: block; margin-top: 22px; padding-left: 12px; }
-  .workflow .scenario-flow > li { border: 0; border-left: 2px solid #bed6d7; border-radius: 0; padding: 0 0 22px 23px; }
-  .workflow .scenario-flow > li:last-child { padding-bottom: 0; }
-  .workflow .scenario-flow > li::before { content: ""; transform: none; position: absolute; top: 5px; left: -6px; width: 10px; height: 10px; border-radius: 50%; background: #2e717b; }
-  .workflow .rule-flow { border-left: 2px solid #d9e6e8; padding-left: 12px; }
-  .workflow .rule-flow li { background: none; border: 0; padding: 0; margin: 0 0 6px; }
-  .workflow .rule-flow li::before { content: none; }
-  .workflow .params { border: 0; padding: 0; }
-  .workflow .event-preview { border: 0; }
-  .api-step { margin: 0; border: 0; border-radius: 10px; background: #edf4f4; padding: clamp(16px, 2.4vw, 28px); align-self: start; }
-  .api-step .code-block { background: #18363d; padding: 16px; }
-  #workloads > .view-tabs { margin-bottom: 26px; }
-  .current-state { margin-top: 24px; background: #f5f8f8; border-radius: 8px; padding: 15px 18px; }
-  .current-state summary { cursor: pointer; color: #124957; font-size: 16px; font-weight: 600; }
-  .current-state[open] summary { margin-bottom: 16px; }
-  .command-label { color: var(--ink-2); margin: 0; font-size: 14px; }
-  .local-run { align-items: center; }
-  .local-run .paper-link { margin: 8px 0; }
-  .local-run pre { font-size: 14px; line-height: 1.8; background: #18363d; }
-  @media (max-width: 760px) {
-    .opening, .workload-layout, .local-run { grid-template-columns: minmax(0,1fr); }
-    .opening { gap: 24px; }
-    .opening-copy h1 { max-width: 14ch; }
-    .experiment { max-width: 540px; width: 100%; }
-    .fork-row { min-height: 30px; }
-    .topbar-inner { gap: 6px 18px; }
-  }
+  .workload-layout { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 32px; align-items: start; }
+  .workload-layout h3, .delivery-list h3 { font-size: 16px; margin: 0 0 6px; }
+  .workload-layout p, .delivery-list p { color: var(--ink-2); margin: 0 0 8px; }
+  .workload-layout .api-step { margin: 0; padding: 0; border: 0; }
+  .workload-layout .api-step .view-tabs { margin-top: 6px; }
+  .demo-result { border-collapse: collapse; margin: 12px 0; font-variant-numeric: tabular-nums; }
+  .demo-result caption { text-align: left; font-weight: 600; }
+  .demo-result th, .demo-result td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--border); text-align: left; }
+  .example-control { margin: 12px 0; }
+  .example-control select { color: var(--ink); font: inherit; max-width: 100%; }
+  .example-control output { display: block; margin-top: 4px; }
+  .example-control dl, .example-control dd { margin: 4px 0; }
+  .run-history, .delivery-list { padding-left: 1.5em; max-width: 84ch; color: var(--ink-2); }
+  .run-history li, .delivery-list li { margin-bottom: 7px; }
+  .run-history span { display: block; }
+  .local-run .code-block { max-width: 78ch; margin: 10px 0; }
+  .current-state { margin: 12px 0; }
+  .current-state summary { cursor: pointer; color: var(--blue); }
+  .current-state[open] summary { margin-bottom: 8px; }
+  @media (max-width: 760px) { .workload-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 </style>
 </head>
 <body>
@@ -426,9 +323,6 @@
       <span>Cloudflare for data work</span>
     </div>
     <nav class="topnav" aria-label="Proposal">
-      <a href="#workloads">Workloads</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#prototype">Prototype</a>
       <a href="https://github.com/willium/cf-analytics">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         GitHub
@@ -439,60 +333,53 @@
 
 <main class="doc">
 
-  <section class="opening" aria-labelledby="proposal-title">
-    <div class="opening-copy">
-      <h1 id="proposal-title">A DuckDB binding for Workers</h1>
-      <p>What if a Worker could open an analytical database as easily as it opens D1? This proposal extends Basin with native DuckDB, tenant-scoped queries, and jobs that keep tables on R2 current.</p>
-      <p>Agents add another requirement. They need to fork a whole dataset, try several analyses in parallel, and publish the result worth keeping.</p>
-      <a class="primary-link" href="#workloads">Explore the workloads</a>
-      <a class="paper-link" href="https://github.com/willium/cf-analytics#strategy">Read the proposal</a>
+  <h1 class="sr-only" id="proposal-title">Cloudflare for data work</h1>
+  <section class="sec">
+    <h2 class="sec-title">Proposal</h2>
+    <p class="text">Extend Basin so a team can bring application events, production records, and billing data into one place, keep them current, and query them from its product. Start with a Worker binding for Basin SQL. Add managed DuckDB databases, scheduled jobs, and connectors for external sources. Keep the tables on R2 and make them accessible from applications hosted outside Cloudflare.</p>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">Why Basin?</h2>
+    <p class="text">Consider a team asking which customers make the most requests per dollar billed. Worker events contain request counts, the production database maps accounts to plans, and the billing API holds invoices. To answer that question every day, the team needs a reliable way to join three sources and recover when one arrives late.</p>
+    <p class="text">Basin already ingests pushed events, manages Iceberg tables, and runs distributed scans. Teams still operate the connectors, the engine that writes the joined table, and the code that serves it. Cloudflare already runs the application, authenticates its users, and schedules work in the same account. Bringing those pieces together is the reason to build a managed service.</p>
+  </section>
+  <section id="architecture" class="sec">
+    <h2 class="sec-title">Proposed architecture</h2>
+    <p class="text">Managed sources pull from databases and billing APIs. Jobs validate incoming rows and publish them to shared tables on R2. Native DuckDB instances run near the bucket, with separate compute for interactive queries and backfills. Workers use a tenant-scoped binding. Notebooks and external applications connect through HTTPS or Quack.</p>
+    <p class="text">Iceberg supports the initial design. The proposal adds DuckLake for small writes and transactions spanning multiple tables. Basin SQL continues to serve large, read-only scans. Basin Databases, Basin Jobs, and Basin Sources are proposed names.</p>
+    <div id="system-views">
+      <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
+        <button class="vtab active" type="button" role="tab" aria-controls="system-panel" aria-selected="true" data-view="full">Full System</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="sources">Sources and Jobs</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="tables">Tables</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="compute">Compute</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="forks">Forks</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="access">Access</button>
+      </div>
+      <figure class="figure" id="system-panel" role="tabpanel" aria-label="System diagram">
+        <div class="svg-wrap">
+          <svg id="diagram" viewBox="12 -40 1040 568" role="group" aria-label="Diagram of the proposed system: sources, jobs and pipelines, tables on R2, compute, and access, with forks that point at one catalog snapshot"></svg>
+        </div>
+        <figcaption class="fig-caption">
+          <span><span id="figNote"></span> <a id="forks-readme" href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses" hidden>Read the forks section</a></span>
+          <span>Solid cards and lines: on Cloudflare today. Dashed: proposed. Blue: query access. Dotted orange: a fork's pointer to its base snapshot. Green: promotion.</span>
+        </figcaption>
+      </figure>
     </div>
-    <figure class="experiment">
-      <figcaption><h2>Eight forks, one snapshot</h2>
-        <p>Each fork asks how many orders meet its threshold. Select a fork to see which order IDs it would publish.</p>
-      </figcaption>
-      <fieldset>
-        <legend class="sr-only">Order amount threshold</legend>
-        <div class="plot-key" aria-hidden="true"><span>Amount</span><span>Matching orders</span></div>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="10" data-rows="10">
-              <span class="threshold">≥ 10</span><span class="bar-track" aria-hidden="true"><span style="--cells:10"></span></span><span class="row-count">10<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="20" data-rows="9">
-              <span class="threshold">≥ 20</span><span class="bar-track" aria-hidden="true"><span style="--cells:9"></span></span><span class="row-count">9<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="30" data-rows="8">
-              <span class="threshold">≥ 30</span><span class="bar-track" aria-hidden="true"><span style="--cells:8"></span></span><span class="row-count">8<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="40" data-rows="7" checked>
-              <span class="threshold">≥ 40</span><span class="bar-track" aria-hidden="true"><span style="--cells:7"></span></span><span class="row-count">7<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="50" data-rows="6">
-              <span class="threshold">≥ 50</span><span class="bar-track" aria-hidden="true"><span style="--cells:6"></span></span><span class="row-count">6<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="60" data-rows="5">
-              <span class="threshold">≥ 60</span><span class="bar-track" aria-hidden="true"><span style="--cells:5"></span></span><span class="row-count">5<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="70" data-rows="4">
-              <span class="threshold">≥ 70</span><span class="bar-track" aria-hidden="true"><span style="--cells:4"></span></span><span class="row-count">4<span class="sr-only"> orders</span></span>
-            </label>
-            <label class="fork-row">
-              <input type="radio" name="threshold" value="80" data-rows="3">
-              <span class="threshold">≥ 80</span><span class="bar-track" aria-hidden="true"><span style="--cells:3"></span></span><span class="row-count">3<span class="sr-only"> orders</span></span>
-            </label>
-      </fieldset>
-      <div class="plot-output"><code>orders @ snapshot 3</code><output id="fork-result" aria-live="polite">Order IDs 4–10</output></div>
+    <details id="current-state" class="current-state">
+      <summary>What does a team have to assemble today?</summary>
+    <p class="text">One team wants to answer one question that needs its application events, its D1 database, and its billing data. Basin stores and scans data. The team has to choose and run everything else.</p>
+    <figure class="figure" id="current-assembly">
+      <div class="svg-wrap">
+        <svg id="current-diagram" viewBox="12 16 1040 412" role="group" aria-label="Today a team sends its application events, D1 database, and billing data through five services outside Cloudflare to answer one question. Five Cloudflare products exist, and each stops before the question is answered."></svg>
+      </div>
+      <figcaption class="fig-caption">The orange labels show which proposed part would handle each piece. Red text shows where each Cloudflare product stops today.</figcaption>
     </figure>
+    </details>
   </section>
   <section id="workloads" class="sec">
-    <h2 class="sec-title">Working with the database</h2>
-    <p class="intro" id="api">A dashboard reads shared tables. Agents and jobs write in forks. Follow a workload from the application call to the result.</p>
+    <h2 class="sec-title">Workloads and API examples</h2>
+    <p class="text" id="api">A customer dashboard needs a quick, tenant-scoped answer. An agent needs a private place to write. A sync job needs to recover exactly where it left off. The examples below show what each requires of the same database.</p>
     <div class="fig-bar view-tabs" role="tablist" aria-label="Three uses">
       <button id="dashboard-tab" class="vtab active" type="button" role="tab" aria-controls="dashboard-view" aria-selected="true" data-view="dashboard">Customer dashboard</button>
       <button id="agents-tab" class="vtab" type="button" role="tab" aria-controls="agents-view" aria-selected="false" data-view="agents">Agent forks</button>
@@ -500,32 +387,12 @@
     </div>
     <div id="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab">
       <div class="workload-layout">
-        <div class="workflow"><h3>Serve a tenant dashboard</h3><p class="text">A Worker takes the tenant from the authenticated session. The database applies that tenant’s policy to both sides of the join.</p>
-      <ol class="scenario-flow" aria-label="A dashboard query for one tenant">
-        <li>
-          <h3 data-icon="cf">Worker</h3><span class="params">fetch(request, env)</span>
-          <dl>
-            <dt>Authenticates the request</dt><dd>The session names the tenant: <code>session.orgId</code></dd>
-            <dt>Holds a binding</dt><dd><code>env.ANALYTICS_DB</code> (proposed). The Worker stores no API token and calls no REST endpoint.</dd>
-          </dl>
-        </li>
-        <li>
-          <h3 data-icon="shield">Scope</h3><span class="params">scope({ tenant, access })</span>
-          <ol class="rule-flow">
-            <li><strong>Scope</strong><span><code>{ tenant: "acme", access: "read" }</code></span></li>
-            <li><strong>Row policy on <code>orders</code></strong><span><code>tenant_id = $tenant</code></span></li>
-            <li><strong>Instance for this scope</strong><span>Proposed. The prototype runs every scope in one process.</span></li>
-          </ol>
-        </li>
-        <li>
-          <h3 data-icon="browser">Result</h3><span class="params">query(sql)</span>
-          <dl>
-            <dt>A join, in SQL</dt><dd><code>orders JOIN customers USING (customer_id)</code></dd>
-            <dt>Only this tenant's rows</dt><dd>The database applies the policy. The application does not add a filter to each SQL string.</dd>
-          </dl>
-          <p class="event-preview">Returns<br><code>{ columns, rows, stats: { ms, snapshot } }</code></p>
-        </li>
-      </ol>
+        <div class="workflow">
+          <h3>One query, two tenants</h3>
+          <p>Acme and Harbor both have a customer with ID 1. A join on that ID alone could mix their orders. The Worker gets the organization from the authenticated session, and the database applies its row policy to both <code>orders</code> and <code>customers</code> before the join.</p>
+          <table class="demo-result"><caption>Revenue returned by the local demo</caption><thead><tr><th>Organization</th><th>Orders</th><th>Revenue</th></tr></thead><tbody><tr><td>Acme</td><td>2</td><td>$42.00</td></tr><tr><td>Harbor</td><td>1</td><td>$9.00</td></tr></tbody></table>
+          <p>The proposed binding would also give each scope its own compute and resource limits. The local client demonstrates row visibility through views in one process.</p>
+          <a href="https://github.com/willium/cf-analytics/blob/main/examples/customer-dashboard/src/worker.ts">Read the dashboard query</a>
         </div>
     <section class="api-step" aria-labelledby="query-title">
       <h3 id="query-title">API example</h3>
@@ -593,27 +460,17 @@
     </div>
     <div id="agents-view" role="tabpanel" aria-labelledby="agents-tab" hidden>
       <div class="workload-layout">
-        <div class="workflow"><h3>Review parallel analyses</h3><p class="text">Each analysis reads the same snapshot and writes to private tables. A reviewer compares the results and promotes one.</p>
-      <ol class="scenario-flow" aria-label="Eight forks from one snapshot, with one promoted">
-        <li>
-          <h3 data-icon="db">Base snapshot</h3><span class="params">scope({ agent })</span>
-          <dl>
-            <dt>One fixed point</dt><dd>Every fork reads every table as it was at one catalog snapshot.</dd>
-            <dt>Cost to create a fork</dt><dd>One pointer. No data or metadata is copied.</dd>
-            <dt>Shared tables</dt><dd>A fork cannot write to them. It writes only to its own private tables.</dd>
-          </dl>
-        </li>
-        <li>
-          <h3 data-icon="fork">Eight forks</h3><span class="params">fork({ name, ttl, budget })</span>
-          <ol class="rule-flow">
-            <li><strong>Fork</strong><span><code>ttl: "2 hours"</code> and a budget. The prototype counts the budget in compute-seconds.</span></li>
-            <li><strong>Query</strong><span>Each fork creates <code>retention_by_cohort</code> in private.</span></li>
-            <li><strong>Diff</strong><span>A summary for each fork: tables added, row counts, cost.</span></li>
-          </ol>
-        </li>
-        <li>
-          <h3 data-icon="agent">Promote one</h3><span class="params">promote({ tables, checks, onStale })</span>
-          <label for="stale-policy">If a table the fork read has changed since</label>
+        <div class="workflow">
+          <h3>Parallel analyses on one snapshot</h3>
+          <p>Each fork pins the entire catalog to one snapshot and writes its own <code>qualifying_orders</code> table. A reviewer can compare row counts before reading any rows. In the local demo, choosing a threshold of 40 publishes seven orders.</p>
+          <div class="example-control">
+            <label for="threshold">Order amount threshold</label>
+            <select id="threshold"><option>10</option><option>20</option><option>30</option><option selected>40</option><option>50</option><option>60</option><option>70</option><option>80</option></select>
+            <output for="threshold" id="fork-result" aria-live="polite">7 matching orders (IDs 4–10)</output>
+          </div>
+          <p>In the proposed service, each agent starts in a fork with an expiry and a share of its parent’s budget. A separate permission lets a reviewer publish selected tables after checks pass. A concurrent change to a destination table blocks promotion.</p>
+          <div class="example-control">
+          <label for="stale-policy">When an input changes after the fork opens</label>
           <select id="stale-policy">
             <option value="reject">Reject the promotion</option>
             <option value="rerun">Run the fork again</option>
@@ -622,10 +479,9 @@
           <dl id="stale-config" aria-live="polite">
             <dt><code>onStale: "reject"</code></dt><dd>The promotion is rejected. Nothing is published.</dd>
           </dl>
-          <p class="event-preview">Sample outcome when <code>orders</code> changed<br><code>retention_by_cohort</code> <span id="stale-outcome">stays in the fork. The shared tables do not change.</span></p>
-          <p class="event-preview">The other seven forks expire. Expiry deletes the files only that fork wrote.</p>
-        </li>
-      </ol>
+          <p class="event-preview">Sample outcome when <code>orders</code> changed<br><code>qualifying_orders</code> <span id="stale-outcome">stays in the fork. The shared tables do not change.</span></p>
+          </div>
+          <a href="https://github.com/willium/cf-analytics/blob/main/examples/agent-forks/src/analysis.ts">Read the parallel analysis</a>
         </div>
     <section class="api-step" aria-labelledby="fork-title">
       <h3 id="fork-title">API example</h3>
@@ -703,34 +559,16 @@
     </div>
     <div id="job-view" role="tabpanel" aria-labelledby="job-tab" hidden>
       <div class="workload-layout">
-        <div class="workflow"><h3>Sync invoices incrementally</h3><p class="text">Each scheduled run stages new invoices in a fork. Publishing the table and advancing the source cursor happen in one commit.</p>
-      <ol class="scenario-flow" aria-label="One run of the invoice-sync job">
-        <li>
-          <h3 data-icon="api">Source and cursor</h3><span class="params">run({ fork, state, range })</span>
-          <dl>
-            <dt>Source</dt><dd>A billing API. The prototype uses a stand-in.</dd>
-            <dt>Schedule</dt><dd><code>*/15 * * * *</code></dd>
-            <dt>Cursor</dt><dd><code>state</code> holds the place where the last run stopped, so a retry does not duplicate rows.</dd>
-          </dl>
-        </li>
-        <li>
-          <h3 data-icon="fork">Run in a fork</h3><span class="params">checks[]</span>
-          <ol class="rule-flow">
-            <li><strong>Fork</strong><span>The run gets a fork of the current snapshot.</span></li>
-            <li><strong>Write</strong><span>The run writes to the fork. Nothing is visible outside it.</span></li>
-            <li><strong>Check</strong><span><code>invoice_ids_unique</code> must return zero rows.</span></li>
+        <div class="workflow">
+          <h3>Recover from a duplicate invoice</h3>
+          <p>A source cursor records how far the sync has read. Advancing it before the new invoices are visible would let a failed run skip a page of billing data. The job commits the table and its cursor together.</p>
+          <ol class="run-history">
+            <li><strong>First sync</strong><span>One invoice passes the uniqueness check and becomes visible.</span></li>
+            <li><strong>Duplicate arrives</strong><span>The check fails inside the fork. The shared table still contains one invoice, and the cursor stays in place.</span></li>
+            <li><strong>Corrected retry</strong><span>The next scheduled run reads the same source position and publishes both invoices.</span></li>
+            <li><strong>Historical backfill</strong><span>Two daily runs replace their respective date ranges and appear in the run history.</span></li>
           </ol>
-        </li>
-        <li>
-          <h3 data-icon="clock">Publish</h3><span class="params">publishes[], freshness</span>
-          <dl>
-            <dt>One commit</dt><dd><code>invoices</code> and the cursor change together, or not at all.</dd>
-            <dt>If the run or a check fails</dt><dd>Nothing is published, and the cursor does not move.</dd>
-            <dt>Freshness</dt><dd><code>invoices</code> is late when <code>30 minutes</code> pass without a publish.</dd>
-          </dl>
-          <p class="event-preview"><code>jobs.freshness()</code> returns<br><code>[{ table, lastPublished, late }]</code></p>
-        </li>
-      </ol>
+          <a href="https://github.com/willium/cf-analytics/blob/main/examples/billing-sync/src/job.ts">Read the invoice job</a>
         </div>
     <section class="api-step" aria-labelledby="job-title">
       <h3 id="job-title">API example</h3>
@@ -793,47 +631,30 @@
       </div>
     </div>
   </section>
-  <section id="architecture" class="sec">
-    <h2 class="sec-title">Where the compute belongs</h2>
-    <p class="intro">R2 holds the shared tables. The proposal puts interactive queries near those tables and gives batch jobs their own compute, so a historical backfill can run while a customer loads a dashboard.</p>
-    <div id="system-views">
-      <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
-        <button class="vtab active" type="button" role="tab" aria-controls="system-panel" aria-selected="true" data-view="full">Full System</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="sources">Sources and Jobs</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="tables">Tables</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="compute">Compute</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="forks">Forks</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="access">Access</button>
-      </div>
-      <figure class="figure" id="system-panel" role="tabpanel" aria-label="System diagram">
-        <div class="svg-wrap">
-          <svg id="diagram" viewBox="12 -40 1040 568" role="group" aria-label="Diagram of the proposed system: sources, jobs and pipelines, tables on R2, compute, and access, with forks that point at one catalog snapshot"></svg>
-        </div>
-        <figcaption class="fig-caption">
-          <span><span id="figNote"></span> <a id="forks-readme" href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses" hidden>Read the forks section</a></span>
-          <span>Solid cards and lines: on Cloudflare today. Dashed: proposed. Blue: query access. Dotted orange: a fork's pointer to its base snapshot. Green: promotion.</span>
-        </figcaption>
-      </figure>
+  <section id="delivery" class="sec">
+    <h2 class="sec-title">Delivery phases</h2>
+    <p class="text">A binding for the existing scan engine can test demand immediately. Managed databases and ingestion can then develop together on Iceberg while the team evaluates DuckLake.</p>
+    <ol class="delivery-list">
+      <li><strong>A Basin SQL binding.</strong> Let a Worker query existing tables through <code>env.LAKE.query()</code>. Add D1 exports and Analytics Engine delivery, and publish latency and concurrency measurements.</li>
+      <li><strong>Managed databases.</strong> Give each scope a native DuckDB instance. Offer a Worker binding, HTTPS and Quack endpoints, and private overlay forks. A roughly 100 ms start for small instances is a target. Benchmark cold starts, cache persistence, and DuckDB writes against Basin Catalog before committing.</li>
+      <li><strong>Jobs and maintained sources.</strong> Start with D1, PostgreSQL, MySQL, and Stripe. Give each connector an owner for upstream changes. Expose retries, backfills, freshness, and run history through one job resource.</li>
+      <li><strong>Managed DuckLake.</strong> Test a durable catalog host and measure small-write inlining against Iceberg. Full catalog branches need named references and atomic commits across tables.</li>
+      <li><strong>Distributed DuckDB.</strong> Keep Basin SQL available for large scans. Evaluate DuckDB Scales when its public release and license permit testing. Measure the cost of exchanging intermediate results through R2.</li>
+    </ol>
+    <div>
+      <p class="text"><strong>Pricing.</strong> Meter interactive and batch instances by size and active seconds, distributed queries by bytes scanned, and managed sources by rows or bytes delivered. An idle tenant would pay for storage alone.</p>
+      <p class="text"><strong>Success criteria.</strong> A proposed first milestone is a multi-source join from a deployed Worker in under ten minutes. Also measure warm dashboard latency, missed freshness targets, and usage from applications outside Workers.</p>
     </div>
-    <details id="current-state" class="current-state">
-      <summary>What does a team have to assemble today?</summary>
-    <p class="text">One team wants to answer one question that needs its application events, its D1 database, and its billing data. Basin stores and scans data. The team has to choose and run everything else.</p>
-    <figure class="figure" id="current-assembly">
-      <div class="svg-wrap">
-        <svg id="current-diagram" viewBox="12 16 1040 412" role="group" aria-label="Today a team sends its application events, D1 database, and billing data through five services outside Cloudflare to answer one question. Five Cloudflare products exist, and each stops before the question is answered."></svg>
-      </div>
-      <figcaption class="fig-caption">The orange labels show which proposed part would handle each piece. Red text shows where each Cloudflare product stops today.</figcaption>
-    </figure>
-    </details>
+    <a href="https://github.com/willium/cf-analytics#risks-and-open-questions">Risks and open questions</a>
   </section>
   <section id="prototype" class="sec local-run">
     <div>
       <h2 class="sec-title">Run the prototype</h2>
-      <p class="text">The three demos run native DuckDB against a local DuckLake catalog. They check tenant visibility, fork promotion, and recovery from a failed invoice check.</p>
-      <p class="text">All forks share one Node process. The managed binding, isolated compute, and R2 storage belong to the proposal.</p>
-      <a class="paper-link" href="https://github.com/willium/cf-analytics/tree/main/examples">Browse the examples</a>
+      <p class="text">Each example seeds a temporary DuckLake catalog, runs queries with native DuckDB, prints its results, and checks them before cleaning up.</p>
+      <p class="text">The examples use trusted SQL, local files, and a billing fixture. Budgets count elapsed statement seconds. Production policy enforcement, isolated instances, managed scheduling, and R2 integration still need validation.</p>
+      <a href="https://github.com/willium/cf-analytics/tree/main/examples">Browse the examples</a>
     </div>
-    <div><p class="command-label">From the repository root · Node.js 22.18+ and pnpm 10</p>
+    <div><p class="text">From the repository root, with Node.js 22.18 or later and pnpm 10</p>
       <pre class="code-block"><code>pnpm install --frozen-lockfile
 pnpm run setup
 pnpm demo</code></pre>
@@ -847,8 +668,8 @@ pnpm demo</code></pre>
     <a href="https://github.com/willium/cf-analytics#readme">README</a>
     <a href="https://github.com/willium/cf-analytics#strategy">Strategy</a>
     <a href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses">Forks</a>
-    <a href="https://github.com/willium/cf-analytics#design">Design</a>
-    <a href="https://github.com/willium/cf-analytics#phases">Phases</a>
+    <a href="https://github.com/willium/cf-analytics#system-design">Design</a>
+    <a href="https://github.com/willium/cf-analytics#delivery-phases">Phases</a>
   </div>
 </footer>
 
@@ -1272,14 +1093,6 @@ pnpm demo</code></pre>
   // THE THREE USES
   // =========================================================================
 
-  for (const title of document.querySelectorAll('.scenario-flow h3[data-icon]')) {
-    const tile = document.createElementNS(NS, 'svg');
-    for (const attr of ['width', 'height']) tile.setAttribute(attr, 24);
-    tile.setAttribute('aria-hidden', 'true');
-    icon(tile, title.dataset.icon, 0, 0, '#F0F6FF', '#0051C3');
-    title.prepend(tile);
-  }
-
   // Segmented tabs: one white pill moves to the selected tab. Tab handlers only toggle .active.
   for (const list of document.querySelectorAll('.view-tabs')) {
     const pill = document.createElement('span');
@@ -1425,9 +1238,9 @@ pnpm demo</code></pre>
     currentState.scrollIntoView();
   }
   const result = document.getElementById('fork-result');
-  document.querySelector('.experiment fieldset').addEventListener('change', event => {
-    const fork = event.target;
-    result.textContent = 'Order IDs ' + (11 - Number(fork.dataset.rows)) + '–10';
+  document.getElementById('threshold').addEventListener('change', event => {
+    const first = Number(event.target.value) / 10;
+    result.textContent = (11 - first) + ' matching orders (IDs ' + first + '–10)';
   });
 })();
 </script>

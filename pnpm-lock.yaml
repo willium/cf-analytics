@@ -8,6 +8,12 @@ importers:
 
   .: {}
 
+  examples/customer-dashboard:
+    dependencies:
+      cf-analytics:
+        specifier: workspace:*
+        version: link:../../packages/cf-analytics
+
   packages/cf-analytics:
     dependencies:
       '@duckdb/node-api':

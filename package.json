@@ -5,6 +5,7 @@
   "packageManager": "pnpm@10.19.0",
   "scripts": {
     "setup": "pnpm --filter cf-analytics run fetch-extension",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "demo": "pnpm --filter customer-dashboard-example demo"
   }
 }

@@ -45,4 +45,15 @@ export class Analytics {
   query(sql: string, params?: Params) {
     return this.call<QueryResult>("query", { sql, params });
   }
+
+  setPolicy(table: string, predicate: string | null) {
+    return this.call("policy.set", { table, predicate });
+  }
+
+  scope(options: ScopeVars & { access?: Access }) {
+    const { access = "read", ...scope } = options;
+    return {
+      query: (sql: string, params?: Params) => this.call<QueryResult>("scope.query", { scope, sql, params }),
+    };
+  }
 }

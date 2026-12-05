@@ -1,7 +1,9 @@
 import { AnalyticsError } from "./errors.ts";
+import { Jobs, type JobDefinition } from "./jobs.ts";
 import type { Access, Diff, ForkInfo, ForkLog, ForkOptions, Params, PromoteOptions, PromoteResult, QueryResult, ScopeVars } from "./types.ts";
 
-export { AnalyticsError };
+export { AnalyticsError, Jobs };
+export { Job } from "./jobs.ts";
 export type * from "./types.ts";
 
 export interface AnalyticsEnv {
@@ -25,6 +27,10 @@ export class Analytics {
 
   static fromEnv(env: AnalyticsEnv) {
     return Analytics.connect({ url: env.ANALYTICS_URL, token: env.ANALYTICS_TOKEN });
+  }
+
+  static jobs(db: Analytics, definitions: JobDefinition[]) {
+    return new Jobs(db, definitions);
   }
 
   async call<T>(op: string, args: object): Promise<T> {

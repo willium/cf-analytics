@@ -14,6 +14,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cf-analytics
 
+  examples/billing-sync:
+    dependencies:
+      cf-analytics:
+        specifier: workspace:*
+        version: link:../../packages/cf-analytics
+
   examples/customer-dashboard:
     dependencies:
       cf-analytics:

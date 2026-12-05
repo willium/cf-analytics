@@ -42,3 +42,9 @@ test("fork state and pinned data survive restart, expiry closes the whole family
   expect((await db.forkInfo({ id: child.id })).status).toBe("expired");
   await expect(db.forkQuery({ id: fork.id, sql: "FROM orders" })).rejects.toMatchObject({ code: "fork_closed" });
 });
+
+test("two scheduler deliveries for a slot start just one run", async () => {
+  const start = () => db.jobBegin({ job: "sync", kind: "scheduled", slot: "2026-12-05T12:00" });
+  const runs = await Promise.all([start(), start()]);
+  expect(runs.filter(r => r.run)).toHaveLength(1);
+});

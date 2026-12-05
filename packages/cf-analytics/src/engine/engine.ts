@@ -1,4 +1,15 @@
-/** A native DuckDB process over a local DuckLake catalog. */
+/**
+ * The engine: one DuckDB process over one DuckLake catalog, standing in for the instance a managed
+ * service would run. It owns scopes (row policies), overlay forks, checks, and the storage jobs need.
+ *
+ * Layout under `dataDir`:
+ *   catalog.ducklake   DuckLake metadata (snapshots, tables, files)
+ *   data/              Parquet files, one directory per schema; a fork's files are under data/fork_<id>/
+ *   control.duckdb     fork records, statement logs, policies, checks, run history
+ *
+ * Job state lives in the lake (`lake.cf_meta.job_state`) so that it commits in the same catalog
+ * snapshot as the tables a run publishes.
+ */
 import type { DuckDBInstance } from "@duckdb/node-api";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
@@ -71,6 +82,12 @@ interface ScopeSession {
   used: number;
 }
 
+interface JobCommit {
+  name: string;
+  /** Keys to set in the same catalog snapshot as the promoted tables. */
+  state: Record<string, unknown>;
+}
+
 const round = (seconds: number) => Math.round(seconds * 1000) / 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const literal = (value: string | number | boolean) =>
@@ -87,9 +104,9 @@ export class Engine {
   private now: () => number;
   private extensionPath: string | undefined;
   private instance!: DuckDBInstance;
-  /** Internal work against the catalog and metadata. */
+  /** Internal work: control tables, catalog metadata, fork schemas, pinned views. */
   private sys!: Session;
-  /** Serialize work against the shared tables. */
+  /** The unscoped handle's statements and every promotion commit. Holding its lock serializes writes to shared tables. */
   private admin!: Session;
   private forks = new Map<string, ForkRecord>();
   private sessions = new Map<string, Promise<Session>>();
@@ -97,9 +114,10 @@ export class Engine {
   private scopes = new Map<string, Promise<ScopeSession>>();
   private families = new Map<string, Gate>();
   private creating = new Gate();
+  private startingJob = new Gate();
   private policies: Record<string, string> = {};
   private checks: Record<string, string> = {};
-  private counters = { fork: 0, policy: 0, scope: 0 };
+  private counters = { fork: 0, run: 0, policy: 0, scope: 0 };
 
   private constructor(options: EngineOptions) {
     this.dataDir = resolve(options.dataDir);
@@ -124,6 +142,9 @@ export class Engine {
       "CREATE TABLE IF NOT EXISTS ctl.kv (key VARCHAR PRIMARY KEY, value VARCHAR)",
       "CREATE TABLE IF NOT EXISTS ctl.forks (id VARCHAR PRIMARY KEY, doc VARCHAR)",
       "CREATE TABLE IF NOT EXISTS ctl.statements (fork VARCHAR, seq INTEGER, doc VARCHAR)",
+      "CREATE TABLE IF NOT EXISTS ctl.runs (id VARCHAR PRIMARY KEY, job VARCHAR, seq INTEGER, slot VARCHAR, doc VARCHAR)",
+      "CREATE SCHEMA IF NOT EXISTS lake.cf_meta",
+      "CREATE TABLE IF NOT EXISTS lake.cf_meta.job_state (job VARCHAR, key VARCHAR, value VARCHAR)",
     ]) await this.sys.rows(ddl);
     this.admin = new Session(await this.instance.connect());
     await this.admin.rows("USE lake.main");
@@ -715,7 +736,7 @@ export class Engine {
    * `onStale` says. When a table the fork read changed: "reject" refuses, "allow" publishes anyway,
    * and "rerun" re-executes the fork's recorded statements on a new base and publishes that.
    */
-  async promote(args: { id: string; tables?: string[]; checks?: string[]; onStale?: OnStale; admin?: boolean }): Promise<PromoteResult> {
+  async promote(args: { id: string; tables?: string[]; checks?: string[]; onStale?: OnStale; admin?: boolean; job?: JobCommit }): Promise<PromoteResult> {
     const fork = await this.live(args.id);
     if (!args.admin && fork.access === "read") {
       throw new AnalyticsError("forbidden", `fork ${fork.name} was opened by a scope with access "read", which may not promote; open the scope with access "write" or have an approver promote it`, { rule: "promote" });
@@ -724,6 +745,7 @@ export class Engine {
     return this.family(fork).run(async () => {
       if (fork.status !== "open") throw new AnalyticsError("fork_closed", `fork ${fork.name} (${fork.id}) is ${fork.status}`);
       const parent = fork.parent ? this.get(fork.parent) : null;
+      if (args.job && parent) throw new AnalyticsError("bad_request", "job state commits with a promotion into the shared tables, not into a parent fork");
       const session = await this.session(fork);
       const target = parent ? await this.session(parent) : null;
       const work = () => this.promoteHeld(fork, parent, session, { ...args, onStale });
@@ -735,7 +757,7 @@ export class Engine {
 
   private async promoteHeld(
     fork: ForkRecord, parent: ForkRecord | null, session: Session,
-    args: { tables?: string[]; checks?: string[]; onStale: OnStale },
+    args: { tables?: string[]; checks?: string[]; onStale: OnStale; job?: JobCommit },
   ): Promise<PromoteResult> {
     const targetSchema = parent ? parent.schema : "main";
     const checks = args.checks ?? [];
@@ -790,7 +812,7 @@ export class Engine {
       const done = await this.admin.lock(async () => {
         const again = await assess();
         if (again.stale.length > stale.length && args.onStale !== "allow") return null;
-        const snapshot = await this.commit(fork, targetSchema, again.tables);
+        const snapshot = await this.commit(fork, targetSchema, again.tables, args.job);
         return { snapshot, tables: again.tables, stale: again.stale };
       });
       if (!done) continue;
@@ -812,15 +834,20 @@ export class Engine {
     throw staleError((await assess()).stale);
   }
 
-  /** Publish the chosen tables in one DuckLake transaction and catalog snapshot. */
-  private async commit(fork: ForkRecord, targetSchema: string, tables: string[]): Promise<number> {
-    if (tables.length === 0) return this.snapshot();
+  /** The promotion itself: one DuckLake transaction, so one catalog snapshot, for every table and the job state. */
+  private async commit(fork: ForkRecord, targetSchema: string, tables: string[], job: JobCommit | undefined): Promise<number> {
+    const state = Object.entries(job?.state ?? {});
+    if (tables.length === 0 && state.length === 0) return this.snapshot();
     const tag = JSON.stringify({ promotion: crypto.randomUUID(), fork: fork.id, name: fork.name, tables });
     await this.admin.rows("BEGIN");
     try {
       await this.admin.rows(`CALL lake.set_commit_message('cf-analytics', ${quote(`promote ${fork.name} (${fork.id})`)}, extra_info => ${quote(tag)})`);
       for (const table of tables) {
         await this.admin.rows(`CREATE OR REPLACE TABLE lake.${ident(targetSchema)}.${ident(table)} AS FROM lake.${fork.schema}.${ident(table)}`);
+      }
+      for (const [key, value] of state) {
+        await this.admin.rows("DELETE FROM lake.cf_meta.job_state WHERE job = $1 AND key = $2", [job!.name, key]);
+        await this.admin.rows("INSERT INTO lake.cf_meta.job_state VALUES ($1, $2, $3)", [job!.name, key, JSON.stringify(value)]);
       }
       await this.admin.rows("COMMIT");
     } catch (error) {
@@ -923,6 +950,71 @@ export class Engine {
     return expired;
   }
 
+  // ───────────────────────────── jobs ─────────────────────────────
+
+  private async jobState(job: string): Promise<Record<string, unknown>> {
+    const rows = await this.sys.all<{ key: string; value: string }>("SELECT key, value FROM lake.cf_meta.job_state WHERE job = $1", [job]);
+    return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
+  }
+
+  private async saveRun(run: RunRecord): Promise<void> {
+    await this.sys.all("INSERT OR REPLACE INTO ctl.runs VALUES ($1, $2, $3, $4, $5)", [run.id, run.job, Number(run.id.slice(1)), run.slot ?? null, JSON.stringify(run)]);
+  }
+
+  /** Starts a run record and returns the job's committed state. A second run for the same scheduled slot is refused. */
+  async jobBegin(args: { job: string; kind?: RunKind; range?: { from: string; to: string }; slot?: string }): Promise<{ run: RunRecord | null; state: Record<string, unknown> }> {
+    return this.startingJob.run(async () => {
+      if (args.slot) {
+        const taken = await this.sys.all("SELECT id FROM ctl.runs WHERE job = $1 AND slot = $2", [args.job, args.slot]);
+        if (taken.length > 0) return { run: null, state: {} };
+      }
+      const run: RunRecord = {
+        id: `r${++this.counters.run}`, job: args.job, kind: args.kind ?? "manual", status: "running",
+        ...(args.range ? { range: args.range } : {}), ...(args.slot ? { slot: args.slot } : {}),
+        startedAt: iso(this.now()), rows: 0, published: [], cost: { seconds: 0 },
+      };
+      await this.saveKv("counters");
+      await this.saveRun(run);
+      return { run, state: await this.jobState(args.job) };
+    });
+  }
+
+  async jobFinish(args: { id: string } & Partial<RunRecord>): Promise<RunRecord> {
+    const [row] = await this.sys.all<{ doc: string }>("SELECT doc FROM ctl.runs WHERE id = $1", [args.id]);
+    if (!row) throw new AnalyticsError("not_found", `no run ${args.id}`);
+    const before = JSON.parse(row.doc) as RunRecord;
+    const now = this.now();
+    const run: RunRecord = { ...before, ...args, id: before.id, job: before.job, startedAt: before.startedAt, finishedAt: iso(now), ms: now - Date.parse(before.startedAt) };
+    await this.saveRun(run);
+    return run;
+  }
+
+  async jobRuns(args: { job?: string; limit?: number } = {}): Promise<RunRecord[]> {
+    const rows = await this.sys.all<{ doc: string }>(
+      `SELECT doc FROM ctl.runs WHERE ($1 IS NULL OR job = $1) ORDER BY seq DESC LIMIT ${Math.min(Math.floor(args.limit ?? 50), 500)}`,
+      [args.job ?? null],
+    );
+    return rows.map((r) => JSON.parse(r.doc) as RunRecord);
+  }
+
+  /** For each published table: when its job last succeeded, and whether that is older than the job's stated interval. */
+  async jobFreshness(args: { jobs: Array<{ name: string; publishes: string[]; freshness?: string | number }> }): Promise<Freshness[]> {
+    const now = this.now();
+    const out: Freshness[] = [];
+    for (const job of args.jobs) {
+      if (job.freshness === undefined) continue;
+      const last = (await this.jobRuns({ job: job.name, limit: 500 })).find((r) => r.status === "succeeded");
+      const at = last?.finishedAt ?? null;
+      for (const table of job.publishes) {
+        out.push({
+          table, job: job.name, lastPublished: at, snapshot: last?.snapshot ?? null, expected: String(job.freshness),
+          late: at === null || now - Date.parse(at) > parseDuration(job.freshness),
+        });
+      }
+    }
+    return out;
+  }
+
   // ───────────────────────────── dispatch ─────────────────────────────
 
   /** One entry point for the HTTP server: an operation name and its JSON arguments. */
@@ -944,6 +1036,10 @@ export class Engine {
       case "fork.info": return this.forkInfo(args);
       case "fork.list": return this.listForks(args);
       case "sweep": return this.sweep();
+      case "job.begin": return this.jobBegin(args);
+      case "job.finish": return this.jobFinish(args);
+      case "job.runs": return this.jobRuns(args);
+      case "job.freshness": return this.jobFreshness(args);
       default: throw new AnalyticsError("not_found", `no operation ${op}`);
     }
   }

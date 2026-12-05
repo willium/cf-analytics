@@ -1,0 +1,11 @@
+{
+  "name": "agent-forks-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "cf-analytics": "workspace:*"
+  },
+  "scripts": {
+    "demo": "node --experimental-strip-types scripts/demo.ts"
+  }
+}

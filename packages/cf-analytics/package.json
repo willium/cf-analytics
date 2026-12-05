@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "description": "Prototype of managed analytical databases on Cloudflare: tenant scopes, agent forks, and data jobs over DuckDB and DuckLake.",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine": "./src/engine/index.ts"
+  },
   "scripts": {
     "fetch-extension": "sh scripts/fetch-extension.sh",
+    "serve": "node --experimental-strip-types src/engine/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

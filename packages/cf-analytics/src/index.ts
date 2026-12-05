@@ -1,0 +1,48 @@
+import { AnalyticsError } from "./errors.ts";
+import type { Access, Diff, ForkInfo, ForkLog, ForkOptions, Params, PromoteOptions, PromoteResult, QueryResult, ScopeVars } from "./types.ts";
+
+export { AnalyticsError };
+export type * from "./types.ts";
+
+export interface AnalyticsEnv {
+  ANALYTICS_URL: string;
+  ANALYTICS_TOKEN: string;
+}
+
+/** A trusted application's handle to the local engine. Keep the token on the server. */
+export class Analytics {
+  private readonly url: URL;
+  private readonly token: string;
+
+  private constructor(url: string, token: string) {
+    this.url = new URL("/rpc", url);
+    this.token = token;
+  }
+
+  static connect(options: { url: string; token: string }) {
+    return new Analytics(options.url, options.token);
+  }
+
+  static fromEnv(env: AnalyticsEnv) {
+    return Analytics.connect({ url: env.ANALYTICS_URL, token: env.ANALYTICS_TOKEN });
+  }
+
+  async call<T>(op: string, args: object): Promise<T> {
+    const response = await fetch(this.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify({ op, args }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new AnalyticsError(result.code, result.message, result.details);
+    return result as T;
+  }
+
+  async snapshot() {
+    return (await this.call<{snapshot: number}>("snapshot", {})).snapshot;
+  }
+
+  query(sql: string, params?: Params) {
+    return this.call<QueryResult>("query", { sql, params });
+  }
+}

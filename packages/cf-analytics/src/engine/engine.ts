@@ -96,4 +96,14 @@ export class Engine {
     if (params && statements.length > 1) throw new AnalyticsError("bad_request", "parameters need a single statement");
     return statements;
   }
+  // ───────────────────────────── dispatch ─────────────────────────────
+
+  /** One entry point for the HTTP server: an operation name and its JSON arguments. */
+  async call(op: string, args: any = {}): Promise<unknown> {
+    switch (op) {
+      case "query": return this.query(args.sql, args.params);
+      case "snapshot": return { snapshot: await this.snapshot() };
+      default: throw new AnalyticsError("not_found", `no operation ${op}`);
+    }
+  }
 }

@@ -50,6 +50,10 @@ export class Analytics {
     return this.call("policy.set", { table, predicate });
   }
 
+  defineCheck(name: string, sql: string) {
+    return this.call("check.define", { name, sql });
+  }
+
   scope(options: ScopeVars & { access?: Access }) {
     const { access = "read", ...scope } = options;
     return {
@@ -61,6 +65,10 @@ export class Analytics {
   async openFork(options: ForkOptions & { scope?: ScopeVars; access?: Access; parent?: string }) {
     const info = await this.call<ForkInfo>("fork.open", options);
     return new Fork(this, info);
+  }
+
+  approve(id: string, options: PromoteOptions) {
+    return this.call<PromoteResult>("fork.promote", { ...options, id, admin: true });
   }
 }
 
@@ -85,5 +93,11 @@ export class Fork {
 
   diff() { return this.db.call<Diff>("fork.diff", { id: this.id }); }
   log() { return this.db.call<ForkLog>("fork.log", { id: this.id }); }
+  requestPromote(options: PromoteOptions) {
+    return this.db.call<ForkInfo>("fork.request", { ...options, id: this.id });
+  }
+  promote(options: PromoteOptions) {
+    return this.db.call<PromoteResult>("fork.promote", { ...options, id: this.id });
+  }
   discard() { return this.db.call<ForkInfo>("fork.discard", { id: this.id }); }
 }

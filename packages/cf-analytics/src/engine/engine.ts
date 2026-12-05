@@ -98,6 +98,7 @@ export class Engine {
   private families = new Map<string, Gate>();
   private creating = new Gate();
   private policies: Record<string, string> = {};
+  private checks: Record<string, string> = {};
   private counters = { fork: 0, policy: 0, scope: 0 };
 
   private constructor(options: EngineOptions) {
@@ -129,6 +130,7 @@ export class Engine {
 
     for (const { key, value } of await this.sys.rows<{ key: string; value: string }>("SELECT key, value FROM ctl.kv")) {
       if (key === "policies") this.policies = JSON.parse(value);
+      else if (key === "checks") this.checks = JSON.parse(value);
       else if (key === "counters") this.counters = { ...this.counters, ...JSON.parse(value), scope: 0 };
     }
     for (const { doc } of await this.sys.rows<{ doc: string }>("SELECT doc FROM ctl.forks")) {
@@ -239,7 +241,7 @@ export class Engine {
     return statements;
   }
 
-  private async saveKv(key: "policies" | "counters"): Promise<void> {
+  private async saveKv(key: "policies" | "checks" | "counters"): Promise<void> {
     await this.sys.all("INSERT OR REPLACE INTO ctl.kv VALUES ($1, $2)", [key, JSON.stringify(this[key])]);
   }
 
@@ -250,6 +252,12 @@ export class Engine {
     this.counters.policy++;
     await this.saveKv("policies");
     await this.saveKv("counters");
+  }
+
+  /** A named check: SQL that must return zero rows for a promotion to go ahead. */
+  async defineCheck(name: string, sql: string): Promise<void> {
+    this.checks[name] = sql.trim().replace(/;\s*$/, "");
+    await this.saveKv("checks");
   }
 
   // ───────────────────────────── scopes ─────────────────────────────
@@ -692,6 +700,164 @@ export class Engine {
     return [...this.forks.values()].filter((f) => !args.status || f.status === args.status).map((f) => this.info(f));
   }
 
+  /** Records that the fork's holder wants these tables published. Someone allowed to promote decides. */
+  async requestPromote(args: { id: string; tables?: string[]; checks?: string[] }): Promise<ForkInfo> {
+    const fork = await this.live(args.id);
+    fork.requested = { ...(args.tables ? { tables: args.tables } : {}), ...(args.checks ? { checks: args.checks } : {}), at: iso(this.now()) };
+    await this.save(fork);
+    return this.info(fork);
+  }
+
+  /**
+   * Publishes chosen tables to the parent in one catalog snapshot, then closes the fork.
+   *
+   * Rejected when a promoted table changed on the parent after the base (`conflict`), whatever
+   * `onStale` says. When a table the fork read changed: "reject" refuses, "allow" publishes anyway,
+   * and "rerun" re-executes the fork's recorded statements on a new base and publishes that.
+   */
+  async promote(args: { id: string; tables?: string[]; checks?: string[]; onStale?: OnStale; admin?: boolean }): Promise<PromoteResult> {
+    const fork = await this.live(args.id);
+    if (!args.admin && fork.access === "read") {
+      throw new AnalyticsError("forbidden", `fork ${fork.name} was opened by a scope with access "read", which may not promote; open the scope with access "write" or have an approver promote it`, { rule: "promote" });
+    }
+    const onStale = args.onStale ?? "reject";
+    return this.family(fork).run(async () => {
+      if (fork.status !== "open") throw new AnalyticsError("fork_closed", `fork ${fork.name} (${fork.id}) is ${fork.status}`);
+      const parent = fork.parent ? this.get(fork.parent) : null;
+      const session = await this.session(fork);
+      const target = parent ? await this.session(parent) : null;
+      const work = () => this.promoteHeld(fork, parent, session, { ...args, onStale });
+      const result = await session.lock(() => (target ? target.lock(work) : work()));
+      await this.closeTree(fork, "promoted");
+      return result;
+    });
+  }
+
+  private async promoteHeld(
+    fork: ForkRecord, parent: ForkRecord | null, session: Session,
+    args: { tables?: string[]; checks?: string[]; onStale: OnStale },
+  ): Promise<PromoteResult> {
+    const targetSchema = parent ? parent.schema : "main";
+    const checks = args.checks ?? [];
+    for (const name of checks) if (!this.checks[name]) throw new AnalyticsError("not_found", `no check named ${name}`);
+    let rerun = false;
+
+    const assess = async () => {
+      const own = await this.ownTables(fork);
+      const tables = (args.tables ?? [...own.values()]).map((t) => {
+        const actual = own.get(t.toLowerCase());
+        if (!actual) throw new AnalyticsError("not_found", `fork ${fork.name} has no table ${t}`);
+        return actual;
+      });
+      const moved = await this.changedSince(targetSchema, fork.base);
+      const conflicts = tables.filter((t) => moved.has(t));
+      if (conflicts.length > 0) {
+        throw new AnalyticsError("conflict", `${conflicts.join(", ")} changed on the parent after snapshot ${fork.base}, where this fork started`, {
+          tables: conflicts, base: fork.base, changedAt: Object.fromEntries(conflicts.map((t) => [t, moved.get(t)])),
+        });
+      }
+      return { tables, stale: fork.read.filter((t) => moved.has(t)) };
+    };
+    const staleError = (stale: string[]) =>
+      new AnalyticsError("stale", `the fork read ${stale.join(", ")}, which changed on the parent after snapshot ${fork.base}`, { tables: stale, base: fork.base });
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { stale } = await assess();
+      if (stale.length > 0 && args.onStale === "reject") throw staleError(stale);
+      if (stale.length > 0 && args.onStale === "rerun") {
+        await this.rebase(fork, session);
+        session = await this.session(fork);
+        rerun = true;
+        continue;
+      }
+
+      const failures: CheckFailure[] = [];
+      for (const name of checks) {
+        const started = performance.now();
+        try {
+          const rows = await session.rows(`SELECT * FROM (${this.checks[name]}) AS failing LIMIT 5`);
+          if (rows.length > 0) failures.push({ check: name, rows });
+        } catch (error) {
+          failures.push({ check: name, error: sqlError(error).message });
+        }
+        this.charge(fork, (performance.now() - started) / 1000);
+      }
+      if (failures.length > 0) {
+        throw new AnalyticsError("checks_failed", `check ${failures.map((f) => f.check).join(", ")} failed; nothing was promoted`, { failures });
+      }
+
+      // Hold the shared-table lock to look once more and commit, so nothing lands in between.
+      const done = await this.admin.lock(async () => {
+        const again = await assess();
+        if (again.stale.length > stale.length && args.onStale !== "allow") return null;
+        const snapshot = await this.commit(fork, targetSchema, again.tables);
+        return { snapshot, tables: again.tables, stale: again.stale };
+      });
+      if (!done) continue;
+
+      if (parent) {
+        // The parent now depends on whatever the child read from tables they both see pinned.
+        parent.read = [...new Set([...parent.read, ...fork.read.filter((t) => t in parent.pins)])].sort();
+        parent.received = true;
+        await this.ownTables(parent);
+        await this.save(parent);
+      }
+      fork.promoted = { snapshot: done.snapshot, tables: done.tables, target: parent ? parent.id : "main" };
+      fork.final = await this.computeDiff(fork);
+      return {
+        fork: fork.id, target: fork.promoted.target, snapshot: done.snapshot, base: fork.base, tables: done.tables, checks,
+        rerun, stale: done.stale, cost: { seconds: round(fork.spent + fork.childSpent) },
+      };
+    }
+    throw staleError((await assess()).stale);
+  }
+
+  /** Publish the chosen tables in one DuckLake transaction and catalog snapshot. */
+  private async commit(fork: ForkRecord, targetSchema: string, tables: string[]): Promise<number> {
+    if (tables.length === 0) return this.snapshot();
+    const tag = JSON.stringify({ promotion: crypto.randomUUID(), fork: fork.id, name: fork.name, tables });
+    await this.admin.rows("BEGIN");
+    try {
+      await this.admin.rows(`CALL lake.set_commit_message('cf-analytics', ${quote(`promote ${fork.name} (${fork.id})`)}, extra_info => ${quote(tag)})`);
+      for (const table of tables) {
+        await this.admin.rows(`CREATE OR REPLACE TABLE lake.${ident(targetSchema)}.${ident(table)} AS FROM lake.${fork.schema}.${ident(table)}`);
+      }
+      await this.admin.rows("COMMIT");
+    } catch (error) {
+      await this.admin.rows("ROLLBACK").catch(() => undefined);
+      throw error;
+    }
+    const [row] = await this.sys.all<{ id: number }>(`SELECT snapshot_id AS id FROM ${MD}.ducklake_snapshot_changes WHERE commit_extra_info = $1`, [tag]);
+    return row!.id;
+  }
+
+  /**
+   * Re-run: throw away what the fork wrote, move its base to the current snapshot, and execute its
+   * recorded writing statements again in order. The result is a function of the statements and the
+   * new inputs; nothing is merged.
+   */
+  private async rebase(fork: ForkRecord, session: Session): Promise<void> {
+    if (this.children(fork).length > 0) throw new AnalyticsError("bad_request", `fork ${fork.name} has open child forks; close them before a re-run`);
+    if (fork.received) {
+      throw new AnalyticsError("bad_request", `fork ${fork.name} holds tables promoted from a child fork, which its own statement log cannot reproduce; re-run is not available`);
+    }
+    const previous = (await this.log({ id: fork.id })).statements.filter((s) => s.generation === fork.generation && !s.error && !READ_KINDS.has(s.kind));
+    session.close();
+    this.sessions.delete(fork.id);
+    await this.dropForkSchema(fork);
+    await this.sys.all(`DROP SCHEMA IF EXISTS memory.pin_${fork.id} CASCADE`);
+    Object.assign(fork, { base: await this.snapshot(), generation: fork.generation + 1, statements: 0, read: [], materialized: false });
+    await this.derivePins(fork);
+    await this.createPins(fork);
+    this.own.delete(fork.id);
+    const fresh = await this.session(fork);
+    await fresh.lock(async () => {
+      for (const statement of previous) {
+        await this.runInFork(fork, fresh, splitStatements(statement.sql)[0]!, statement.params as Params | undefined, true);
+      }
+    });
+  }
+
   /** Drops the fork's schema from the catalog and deletes the files only it wrote. Returns how many files were removed. */
   private async dropForkSchema(fork: ForkRecord): Promise<number> {
     if (!fork.materialized) return 0;
@@ -766,10 +932,13 @@ export class Engine {
       case "snapshot": return { snapshot: await this.snapshot() };
       case "snapshots": return this.snapshots(args);
       case "policy.set": return this.setPolicy(args.table, args.predicate ?? null).then(() => ({ ok: true }));
+      case "check.define": return this.defineCheck(args.name, args.sql).then(() => ({ ok: true }));
       case "scope.query": return this.scopeQuery(args);
       case "fork.open": return this.fork(args);
       case "fork.query": return this.forkQuery(args);
       case "fork.diff": return this.diff(args);
+      case "fork.promote": return this.promote(args);
+      case "fork.request": return this.requestPromote(args);
       case "fork.discard": return this.discard(args);
       case "fork.log": return this.log(args);
       case "fork.info": return this.forkInfo(args);

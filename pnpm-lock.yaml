@@ -8,6 +8,12 @@ importers:
 
   .: {}
 
+  examples/agent-forks:
+    dependencies:
+      cf-analytics:
+        specifier: workspace:*
+        version: link:../../packages/cf-analytics
+
   examples/customer-dashboard:
     dependencies:
       cf-analytics:

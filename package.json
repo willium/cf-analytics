@@ -7,6 +7,6 @@
     "setup": "pnpm --filter cf-analytics run fetch-extension",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "demo": "pnpm --filter customer-dashboard-example demo"
+    "demo": "pnpm --filter customer-dashboard-example demo && pnpm --filter agent-forks-example demo"
   }
 }

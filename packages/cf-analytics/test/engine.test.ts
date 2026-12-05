@@ -13,6 +13,21 @@ beforeEach(async () => {
 });
 afterEach(async () => { await db.close(); await rm(dir, { recursive: true, force: true }); });
 
+test("siblings pin one snapshot across writes and replay against the new input only on approval", async () => {
+  const snapshot = await db.snapshot();
+  const first = await db.fork({ name: "a", snapshot });
+  await db.query("INSERT INTO orders VALUES (2)");
+  const second = await db.fork({ name: "b", snapshot });
+  for (const { id } of [first, second]) {
+    await db.forkQuery({ id, sql: "CREATE TABLE totals AS SELECT sum(n) AS n FROM orders" });
+    expect((await db.forkQuery({ id, sql: "FROM totals" })).rows).toEqual([{ n: 1 }]);
+  }
+  await expect(db.promote({ id: first.id })).rejects.toMatchObject({ code: "stale" });
+  expect(await db.promote({ id: first.id, onStale: "rerun" })).toMatchObject({ rerun: true });
+  expect((await db.query("FROM totals")).rows).toEqual([{ n: 3 }]);
+  await expect(db.promote({ id: second.id })).rejects.toMatchObject({ code: "conflict" });
+});
+
 test("fork state and pinned data survive restart, expiry closes the whole family", async () => {
   const fork = await db.fork({ name: "parent", ttl: "1 minute", budget: { seconds: 10 } });
   const child = await db.fork({ name: "child", parent: fork.id, budget: { seconds: 4 } });

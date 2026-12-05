@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.duckdb-extensions
+.data
+data
+dist
+.wrangler
+.dev.vars
+.env
+*.log
+worker-configuration.d.ts
+.claude/
+packages/cf-analytics/scratch/
+.DS_Store

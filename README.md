@@ -9,6 +9,8 @@ Sources → Jobs and Pipelines → Tables on R2 (Iceberg, DuckLake) → Compute 
 
 ```
 
+The short version of the argument, with a measured worked case, is in [The case for analytical compute on Cloudflare](docs/why-cloudflare.md).
+
 This repository contains a strategy document, system requirements, a design specification, and a runnable local prototype. You can [explore the interactive walkthrough](https://willium.github.io/cf-analytics/) or [run the prototype](#run-the-prototype). All product facts come from vendor documentation read on 2026-12-05. Unverified items and documentation gaps appear in [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Summary
@@ -18,7 +20,7 @@ This repository contains a strategy document, system requirements, a design spec
 | What is the gap? | Basin stores and scans data. It does not write data, run transformations, schedule jobs, connect to external sources, or serve a Worker through a binding. |
 | What should Cloudflare build? | Add four capabilities to Basin: a query binding, managed analytical databases on DuckDB, data jobs with maintained sources, and managed DuckLake tables. Add distributed execution in the same SQL dialect once DuckDB Scales ships. Support [forks](#forks-many-parallel-analyses) across all layers so agents can run parallel analyses on the same data. |
 | Who is the initial audience? | Teams building on Workers that need customer-facing or internal analytics. The service must also support external applications hosted outside Cloudflare. |
-| Why would it succeed? | Integration and distribution. Applications, analytical data, data jobs, and access controls live in one account. Running DuckDB alone is not a differentiator because MotherDuck and Amazon Athena already offer it. |
+| Why would it succeed? | Cloudflare is building the platform agents run on, and every agent there already gets a transactional database. Agents also need analytical compute. Cloudflare is built for many small, isolated units that cost nothing idle, which is the shape of agents' analytical work, and forks of shared tables are something no one offers. Running DuckDB alone is not a differentiator because MotherDuck and Amazon Athena already offer it. See [the case](docs/why-cloudflare.md). |
 | What is the primary risk? | Cloudflare container instances are too small and start too slowly for interactive analytics. Maintaining data connectors also requires a dedicated operations team. |
 
 The product names in this document (Basin Databases, Basin Jobs, Basin Sources) are placeholders. None of these products exist today.
@@ -86,7 +88,7 @@ Every workaround pushes compute—and usually a duplicate copy of the data—off
 
 A Worker isolate has 128 MB of memory and a 64 MiB uncompressed size limit. DuckDB relies on parallel execution, a buffer manager that spills to local disk, and a local cache for remote data. A Worker isolate provides none of these. WebAssembly works for small files, but it cannot deliver a persistent database with predictable billing and resource limits.
 
-Running DuckDB inside Durable Objects alongside SQLite uses the right addressing model: one named, single-writer database per tenant. However, Durable Objects run in the same memory-constrained isolate. This proposal keeps the Durable Object addressing model and moves execution to native instances.
+Running DuckDB inside Durable Objects alongside SQLite uses the right addressing model: one named, single-writer database per tenant. SQLite in Durable Objects is native code embedded in the runtime, not WebAssembly, so the 128 MB limit on the isolate's JavaScript memory need not bind a native DuckDB beside it. How the runtime accounts for SQLite's memory is not documented in the pages read. Native DuckDB could run in the runtime for an agent's small analyses, or in Containers for large scans split into buckets; see [why native](docs/why-cloudflare.md#why-native-not-webassembly).
 
 ## Market changes outside Cloudflare
 
@@ -115,9 +117,9 @@ Because MotherDuck already ships isolated compute, managed DuckLake, and data jo
 
 ### Core thesis
 
-Applications, analytical data, data jobs, and access controls belong in one environment. Moving from a deployed application to working analytics should require minimal infrastructure setup.
+Every Durable Object has SQLite; every agent should have DuckDB. Cloudflare is building the platform agents run on, and it already gives each agent a transactional database. Agents also compute over data: files they are handed, API exports, logs, Parquet in R2. Most of that data fits on one machine, so an agent needs an analytical engine of its own, native, next to R2, and forkable, not a seat in a warehouse. [The case for analytical compute on Cloudflare](docs/why-cloudflare.md) makes the argument and works through a 10 TB cleaning job with measured numbers.
 
-The target workflow is a single request: combine application events, production databases, and billing data, keep them current, and query them from code, notebooks, agents, or dashboards. Today, that requires assembling an ingestion vendor, an orchestrator, a warehouse, a credentials system, and a dashboard host.
+Customer-facing analytics and data jobs are later uses of the same engine. The original framing still describes them: combine application events, production databases, and billing data, keep them current, and query them from code, notebooks, agents, or dashboards, without assembling an ingestion vendor, an orchestrator, a warehouse, a credentials system, and a dashboard host.
 
 ### Cloudflare's advantages
 
@@ -135,6 +137,7 @@ The target workflow is a single request: combine application events, production 
 | --- | --- |
 | "An edge warehouse" | Analytical performance depends on compute proximity to storage, not proximity to the user. The edge handles authentication, connection termination, and result caching. |
 | "Exclusive R2 access" | External engines, including MotherDuck, already use R2. Cloudflare must compete on integration and total cost. |
+| "Free egress, so compute on Cloudflare" | R2 egress is free wherever the compute runs. It is a reason to store data on R2. The reasons to compute on Cloudflare are throughput next to the bucket, fan-out without managing machines, and forks. |
 | "Agents eliminate connector maintenance" | Agents make initial connectors cheaper to write, but schema changes, broken pagination, expired credentials, and flaky APIs still require dedicated owners. |
 | "A Workers add-on" | Restricting access to Workers limits the product to a developer feature rather than a standalone data business. |
 

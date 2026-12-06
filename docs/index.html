@@ -334,58 +334,38 @@
 <main class="doc">
 
   <h1 class="sr-only" id="proposal-title">Cloudflare for data work</h1>
-  <section class="sec">
-    <h2 class="sec-title">Proposal</h2>
-    <p class="text">Extend Basin so a team can bring application events, production records, and billing data into one place, keep them current, and query them from its product. Start with a Worker binding for Basin SQL. Add managed DuckDB databases, scheduled jobs, and connectors for external sources. Keep the tables on R2 and make them accessible from applications hosted outside Cloudflare.</p>
+  <section id="problem" class="sec">
+    <h2 class="sec-title">Workloads leave Cloudflare when they need analytics</h2>
+    <p class="text">Teams build an application on Workers, keep its state in D1, and stream its events into R2. Then they need a customer-facing dashboard, a join against billing, or an agent that can analyze production data. Basin ingests events and scans Iceberg tables, but its SQL engine cannot write, there is no compute per tenant, and a Worker cannot query it through a binding.</p>
+    <p class="text">So the joined tables get built somewhere else, in Snowflake, ClickHouse, or MotherDuck. The compute, the agent workflows, and the growth in spend follow the data.</p>
   </section>
-  <section class="sec">
-    <h2 class="sec-title">Why Basin?</h2>
-    <p class="text">Consider a team asking which customers make the most requests per dollar billed. Worker events contain request counts, the production database maps accounts to plans, and the billing API holds invoices. To answer that question every day, the team needs a reliable way to join three sources and recover when one arrives late.</p>
-    <p class="text">Basin already ingests pushed events, manages Iceberg tables, and runs distributed scans. Teams still operate the connectors, the engine that writes the joined table, and the code that serves it. Cloudflare already runs the application, authenticates its users, and schedules work in the same account. Bringing those pieces together is the reason to build a managed service.</p>
+  <section id="why-now" class="sec">
+    <h2 class="sec-title">Why now</h2>
+    <ol class="delivery-list">
+      <li><strong>DuckDB became a cloud engine.</strong> In 2026, DuckLake added transactional tables that many processes can write on object storage, Quack added a client-server protocol, and DuckDB Scales added distributed queries. On December 1, AWS put DuckDB inside Athena, in preview. A read-only scan engine over Iceberg is no longer the baseline.</li>
+      <li><strong>Agents changed how analysis is done.</strong> A person runs a few queries and keeps a few long-lived branches. An agent runs many analyses in parallel and discards most of them. It needs a private copy of the data that it cannot damage shared tables from, a spending limit, and a way to publish the one result worth keeping. MotherDuck isolates compute per agent and can clone a database, but it has no branches to merge back. Bauplan branches the whole catalog, but nothing deletes its branches unless someone does.</li>
+    </ol>
+    <p class="text">Cloudflare already runs most of the stack an application or an agent needs: the runtime (Workers), the authentication boundary, isolated agent state (Durable Objects and sub-agents), and code that can be forked (Artifacts). The missing piece is analytical compute that is isolated per tenant or agent, can be forked, and sits on R2.</p>
   </section>
-  <section id="architecture" class="sec">
-    <h2 class="sec-title">Proposed architecture</h2>
-    <p class="text">Managed sources pull from databases and billing APIs. Jobs validate incoming rows and publish them to shared tables on R2. Native DuckDB instances run near the bucket, with separate compute for interactive queries and backfills. Workers use a tenant-scoped binding. Notebooks and external applications connect through HTTPS or Quack.</p>
-    <p class="text">Iceberg supports the initial design. The proposal adds DuckLake for small writes and transactions spanning multiple tables. Basin SQL continues to serve large, read-only scans. Basin Databases, Basin Jobs, and Basin Sources are proposed names.</p>
-    <div id="system-views">
-      <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
-        <button class="vtab active" type="button" role="tab" aria-controls="system-panel" aria-selected="true" data-view="full">Full System</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="sources">Sources and Jobs</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="tables">Tables</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="compute">Compute</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="forks">Forks</button>
-        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="access">Access</button>
-      </div>
-      <figure class="figure" id="system-panel" role="tabpanel" aria-label="System diagram">
-        <div class="svg-wrap">
-          <svg id="diagram" viewBox="12 -40 1040 568" role="group" aria-label="Diagram of the proposed system: sources, jobs and pipelines, tables on R2, compute, and access, with forks that point at one catalog snapshot"></svg>
-        </div>
-        <figcaption class="fig-caption">
-          <span><span id="figNote"></span> <a id="forks-readme" href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses" hidden>Read the forks section</a></span>
-          <span>Solid cards and lines: on Cloudflare today. Dashed: proposed. Blue: query access. Dotted orange: a fork's pointer to its base snapshot. Green: promotion.</span>
-        </figcaption>
-      </figure>
-    </div>
-    <details id="current-state" class="current-state">
-      <summary>What does a team have to assemble today?</summary>
-    <p class="text">One team wants to answer one question that needs its application events, its D1 database, and its billing data. Basin stores and scans data. The team has to choose and run everything else.</p>
-    <figure class="figure" id="current-assembly">
-      <div class="svg-wrap">
-        <svg id="current-diagram" viewBox="12 16 1040 412" role="group" aria-label="Today a team sends its application events, D1 database, and billing data through five services outside Cloudflare to answer one question. Five Cloudflare products exist, and each stops before the question is answered."></svg>
-      </div>
-      <figcaption class="fig-caption">The orange labels show which proposed part would handle each piece. Red text shows where each Cloudflare product stops today.</figcaption>
-    </figure>
-    </details>
+  <section id="proposal" class="sec">
+    <h2 class="sec-title">The proposal</h2>
+    <p class="text">Turn Basin from storage and scans into a place where analytical work runs:</p>
+    <ul class="delivery-list">
+      <li><strong>Query from code.</strong> Add a Worker binding for Basin SQL. Then back the binding with managed DuckDB instances, one per tenant, that scale to zero.</li>
+      <li><strong>Fork data like code.</strong> Make every agent connection a fork: pinned to one catalog snapshot, private for writes, with an expiry and a hard spending limit. Fifty agents can run analyses in parallel without touching the shared tables, and the result worth keeping is promoted in one commit.</li>
+      <li><strong>Keep data current.</strong> Add a managed job runtime, built on Workflows, that syncs D1, Postgres, and billing APIs into tables on R2, with no outside orchestrator.</li>
+    </ul>
+    <p class="text">Tables stay in open formats on R2 and remain reachable from applications hosted elsewhere. Basin Databases, Basin Jobs, and Basin Sources are proposed names.</p>
   </section>
   <section id="workloads" class="sec">
-    <h2 class="sec-title">Workloads and API examples</h2>
-    <p class="text" id="api">A customer dashboard needs a quick, tenant-scoped answer. An agent needs a private place to write. A sync job needs to recover exactly where it left off. The examples below show what each requires of the same database.</p>
+    <h2 class="sec-title">What it looks like</h2>
+    <p class="text" id="api">An agent needs a private place to write and a safe way to publish. A customer dashboard needs a quick answer scoped to one tenant. A sync job needs to recover exactly where it left off. Each example below runs in the local prototype.</p>
     <div class="fig-bar view-tabs" role="tablist" aria-label="Three uses">
-      <button id="dashboard-tab" class="vtab active" type="button" role="tab" aria-controls="dashboard-view" aria-selected="true" data-view="dashboard">Customer dashboard</button>
-      <button id="agents-tab" class="vtab" type="button" role="tab" aria-controls="agents-view" aria-selected="false" data-view="agents">Agent forks</button>
+      <button id="agents-tab" class="vtab active" type="button" role="tab" aria-controls="agents-view" aria-selected="true" data-view="agents">Agent forks</button>
+      <button id="dashboard-tab" class="vtab" type="button" role="tab" aria-controls="dashboard-view" aria-selected="false" data-view="dashboard">Customer dashboard</button>
       <button id="job-tab" class="vtab" type="button" role="tab" aria-controls="job-view" aria-selected="false" data-view="job">Data job</button>
     </div>
-    <div id="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab">
+    <div id="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab" hidden>
       <div class="workload-layout">
         <div class="workflow">
           <h3>One query, two tenants</h3>
@@ -458,7 +438,7 @@
     </section>
       </div>
     </div>
-    <div id="agents-view" role="tabpanel" aria-labelledby="agents-tab" hidden>
+    <div id="agents-view" role="tabpanel" aria-labelledby="agents-tab">
       <div class="workload-layout">
         <div class="workflow">
           <h3>Parallel analyses on one snapshot</h3>
@@ -631,6 +611,40 @@
       </div>
     </div>
   </section>
+  <section id="architecture" class="sec">
+    <h2 class="sec-title">Architecture</h2>
+    <p class="text">Managed sources pull from databases and billing APIs. Jobs validate incoming rows and publish them to shared tables on R2. Native DuckDB instances run near the bucket, with separate compute for interactive queries and backfills. Workers use a tenant-scoped binding. Notebooks and external applications connect through HTTPS or Quack.</p>
+    <p class="text">Iceberg supports the initial design. The proposal adds DuckLake for small writes and transactions spanning multiple tables. Basin SQL continues to serve large, read-only scans.</p>
+    <div id="system-views">
+      <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
+        <button class="vtab active" type="button" role="tab" aria-controls="system-panel" aria-selected="true" data-view="full">Full System</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="sources">Sources and Jobs</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="tables">Tables</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="compute">Compute</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="forks">Forks</button>
+        <button class="vtab" type="button" role="tab" aria-controls="system-panel" aria-selected="false" data-view="access">Access</button>
+      </div>
+      <figure class="figure" id="system-panel" role="tabpanel" aria-label="System diagram">
+        <div class="svg-wrap">
+          <svg id="diagram" viewBox="12 -40 1040 568" role="group" aria-label="Diagram of the proposed system: sources, jobs and pipelines, tables on R2, compute, and access, with forks that point at one catalog snapshot"></svg>
+        </div>
+        <figcaption class="fig-caption">
+          <span><span id="figNote"></span> <a id="forks-readme" href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses" hidden>Read the forks section</a></span>
+          <span>Solid cards and lines: on Cloudflare today. Dashed: proposed. Blue: query access. Dotted orange: a fork's pointer to its base snapshot. Green: promotion.</span>
+        </figcaption>
+      </figure>
+    </div>
+    <details id="current-state" class="current-state">
+      <summary>What does a team have to assemble today?</summary>
+    <p class="text">One team wants to answer one question that needs its application events, its D1 database, and its billing data. Basin stores and scans data. The team has to choose and run everything else.</p>
+    <figure class="figure" id="current-assembly">
+      <div class="svg-wrap">
+        <svg id="current-diagram" viewBox="12 16 1040 412" role="group" aria-label="Today a team sends its application events, D1 database, and billing data through five services outside Cloudflare to answer one question. Five Cloudflare products exist, and each stops before the question is answered."></svg>
+      </div>
+      <figcaption class="fig-caption">The orange labels show which proposed part would handle each piece. Red text shows where each Cloudflare product stops today.</figcaption>
+    </figure>
+    </details>
+  </section>
   <section id="delivery" class="sec">
     <h2 class="sec-title">Delivery phases</h2>
     <p class="text">A binding for the existing scan engine can test demand immediately. Managed databases and ingestion can then develop together on Iceberg while the team evaluates DuckLake.</p>
@@ -666,6 +680,7 @@ pnpm demo</code></pre>
 <footer class="footer">
   <div class="footer-inner">
     <a href="https://github.com/willium/cf-analytics#readme">README</a>
+    <a href="https://github.com/willium/cf-analytics/blob/main/docs/why-cloudflare.md">The case</a>
     <a href="https://github.com/willium/cf-analytics#strategy">Strategy</a>
     <a href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses">Forks</a>
     <a href="https://github.com/willium/cf-analytics#system-design">Design</a>

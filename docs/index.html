@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudflare for data work</title>
-<meta name="description" content="Native DuckDB next to R2 with zero-copy forks so every Cloudflare agent has its own analytical engine.">
+<meta name="description" content="Native DuckDB next to R2 with disposable zero-copy forks for AI agents.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.5 22H9.2a5.2 5.2 0 0 1-.8-10.3A7 7 0 0 1 21.8 10a4.8 4.8 0 0 1 1.7 12Z' fill='%23F6821F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,7 +16,6 @@
     --surface: #F8F9FB;
     --surface-2: #F1F3F7;
     --border: #DCE1E9;
-    --border-strong: #C2CAD6;
     --ink: #0F172A;
     --ink-2: #334155;
     --ink-3: #64748B;
@@ -87,47 +86,49 @@
 
   /* ---- Document Shell ---- */
   .doc { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
-  .text { max-width: 82ch; margin: 0 0 8px; color: var(--ink-2); }
+  .text { max-width: 80ch; margin: 0 0 8px; color: var(--ink-2); }
   .text:last-child { margin-bottom: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  section.sec { margin-bottom: 36px; }
+  section.sec { margin-bottom: 40px; }
   section.sec:last-child { margin-bottom: 0; }
-  .sec-title { margin: 0 0 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .sec-title { margin: 0 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 
-  /* ---- Agent Stack Grid ---- */
-  .stack-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin: 12px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .stack-card {
-    padding: 11px 14px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--bg);
-  }
-  .stack-card.proposed {
-    border: 1.25px dashed var(--cf);
-    background: var(--cf-soft);
-  }
-  .stack-kicker {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: var(--ink-3);
-    margin-bottom: 2px;
-  }
-  .stack-card.proposed .stack-kicker { color: var(--cf-deep); }
-  .stack-name { font-size: 13.5px; font-weight: 600; color: var(--ink); margin: 0 0 2px; }
-  .stack-desc { font-size: 12.5px; color: var(--ink-2); margin: 0; }
+  /* ---- Diagrams ---- */
+  .figure { margin: 14px 0 0; }
+  .svg-wrap { overflow-x: auto; }
+  .svg-wrap > svg { display: block; width: 100%; min-width: 780px; height: auto; }
+  .svg-wrap text { font-family: var(--sans); user-select: text; }
+  .fig-caption { padding: 8px 0 0; font-size: 12.5px; color: var(--ink-3); }
+
+  .zone-cf { fill: #FFFBF7; stroke: #F6821F; stroke-opacity: 0.45; stroke-width: 1.25; stroke-dasharray: 5 4; }
+  .zone-slate { fill: #F8FAFC; stroke: #94A3B8; stroke-opacity: 0.45; stroke-width: 1.25; stroke-dasharray: 5 4; }
+  .zpill-cf { fill: #FFF3E8; stroke: #F5CBA3; stroke-width: 1; }
+  .zpill-slate { fill: #F1F5F9; stroke: #CBD5E1; stroke-width: 1; }
+  .ztxt-cf { font-size: 11px; font-weight: 600; fill: var(--cf-deep); }
+  .ztxt-slate { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
+
+  .card { fill: #FFFFFF; stroke: #D2D9E4; stroke-width: 1; }
+  .card-cf { fill: #FFFFFF; stroke: #E9CEB4; stroke-width: 1; }
+  .card-prop { fill: #FFF9F2; stroke: #F6821F; stroke-width: 1.25; stroke-dasharray: 4 3; }
+  .card-ul { fill: #FFFFFF; stroke: #C4DBFF; stroke-width: 1.1; }
+  .card-green { fill: #ECFDF5; stroke: #83B69D; stroke-width: 1.2; }
+  .card-err { fill: #FFF8F8; stroke: #F5B7B7; stroke-width: 1.2; }
+  .card-muted { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1; stroke-dasharray: 4 3; }
+
+  .t-h { font-size: 12.5px; font-weight: 600; fill: var(--ink); }
+  .t-s { font-size: 11px; fill: var(--ink-2); }
+  .t-err { font-size: 11px; font-weight: 600; fill: var(--red); }
+  .t-ok { font-size: 11px; font-weight: 600; fill: var(--green); }
+  .t-cf { font-size: 11px; font-weight: 600; fill: var(--cf-deep); }
+  .t-mono { font-family: var(--mono); font-size: 10.5px; fill: var(--ink-2); }
+
+  .edge { fill: none; stroke: #94A3B8; stroke-width: 1.35; }
+  .edge-err { fill: none; stroke: #DC2626; stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .edge-fork { fill: none; stroke: #F6821F; stroke-width: 1.45; stroke-dasharray: 2 3; stroke-linecap: round; }
+  .edge-green { fill: none; stroke: #0A7B53; stroke-width: 1.5; }
 
   /* ---- Segmented Tabs ---- */
-  .fig-bar { margin: 14px 0 12px; }
   .view-tabs {
     position: relative;
     isolation: isolate;
@@ -165,45 +166,7 @@
   .view-tabs.ready .tab-indicator { transition: transform 200ms ease, width 200ms ease; }
   .vtab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--cf); }
 
-  /* ---- Diagrams ---- */
-  .figure { margin: 12px 0 0; }
-  .svg-wrap { overflow-x: auto; }
-  .svg-wrap > svg { display: block; width: 100%; min-width: 780px; height: auto; }
-  .svg-wrap text { font-family: var(--sans); user-select: text; }
-  .fig-caption {
-    padding: 8px 0 0;
-    font-size: 12.5px;
-    color: var(--ink-3);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px 16px;
-  }
-
-  .stage-group { transition: opacity 0.25s ease; }
-  .muted { opacity: 0.2; }
-  .zone-cf { fill: #FFFBF7; stroke: #F6821F; stroke-opacity: 0.45; stroke-width: 1.25; stroke-dasharray: 5 4; }
-  .zone-ul { fill: #F5F9FF; stroke: #0051C3; stroke-opacity: 0.34; stroke-width: 1.25; stroke-dasharray: 5 4; }
-  .zpill-cf { fill: #FFF3E8; stroke: #F5CBA3; stroke-width: 1; }
-  .zpill-ul { fill: #EBF3FF; stroke: #C4DBFF; stroke-width: 1; }
-  .ztxt-cf { font-size: 11px; font-weight: 600; fill: var(--cf-deep); }
-  .ztxt-ul { font-size: 11px; font-weight: 600; fill: var(--blue); }
-  .col-lbl { font-size: 11px; font-weight: 600; fill: var(--ink-3); }
-  .card { fill: #FFFFFF; stroke: #D2D9E4; stroke-width: 1; }
-  .card-prop { fill: #FFFFFF; stroke: #F5CBA3; stroke-width: 1.2; stroke-dasharray: 4 3; }
-  .card-cf { fill: #FFFFFF; stroke: #E9CEB4; stroke-width: 1; }
-  .card-ul { fill: #FFFFFF; stroke: #C4DBFF; stroke-width: 1; }
-  .card-green { fill: #ECFDF5; stroke: #83B69D; stroke-width: 1.2; }
-  .card-muted { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1; stroke-dasharray: 4 3; }
-  .t-h { font-size: 12px; font-weight: 600; fill: var(--ink); }
-  .t-s { font-size: 10.5px; fill: var(--ink-2); }
-  .t-mono { font-family: var(--mono); font-size: 10.5px; fill: var(--ink-2); }
-  .edge { fill: none; stroke: #94A3B8; stroke-width: 1.3; }
-  .edge-blue { fill: none; stroke: #0051C3; stroke-width: 1.45; }
-  .edge-fork { fill: none; stroke: #F6821F; stroke-width: 1.4; stroke-dasharray: 2 3; stroke-linecap: round; }
-  .edge-green { fill: none; stroke: #0A7B53; stroke-width: 1.5; }
-
-  /* ---- Worked Case Calculator ---- */
+  /* ---- Calculator ---- */
   .calc-box {
     margin-top: 14px;
     padding: 16px 18px;
@@ -232,7 +195,7 @@
   .stat-lbl { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
   .note { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-3); }
 
-  /* ---- API & Interactive Demo ---- */
+  /* ---- API & Demo ---- */
   .api-columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -298,24 +261,20 @@
   .demo-result.warn { border-color: var(--red-border); background: var(--red-soft); }
   .demo-result.info { border-color: var(--blue-border); background: var(--blue-soft); }
 
-  /* ---- Prototype ---- */
+  /* ---- Prototype & Footer ---- */
   .proto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 12px; }
-
-  /* ---- Footer ---- */
   .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 16px 24px; font-size: 12.5px; color: var(--ink-3); }
   .footer-inner { max-width: 1072px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
   @media (max-width: 900px) {
-    .stack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .calc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .api-columns, .proto-grid { grid-template-columns: 1fr; gap: 18px; }
   }
   @media (max-width: 600px) {
-    .stack-grid { grid-template-columns: 1fr; }
     .topbar-inner, .doc, .footer { padding-left: 16px; padding-right: 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .stage-group, .view-tabs.ready .tab-indicator { transition: none; }
+    .view-tabs.ready .tab-indicator { transition: none; }
   }
 </style>
 </head>
@@ -344,76 +303,37 @@
 
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Add native DuckDB next to R2 so every Cloudflare agent has its own analytical engine. Zero-copy forks allow multiple analyses to run on the same dataset at once.</p>
+    <p class="text">Give every Cloudflare agent native DuckDB over R2, with disposable zero-copy forks so agents can run parallel analyses against the same dataset.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <p class="text">Agents need to run analytical queries over large files in R2. SQLite handles row lookups, and DuckDB-Wasm hits the 128 MB isolate memory limit.</p>
-    <p class="text">Agents also run many short, parallel queries and discard most results. Cloudflare's architecture already scales to millions of small, isolated units that cost nothing while idle.</p>
+    <p class="text">Agents run hundreds of short, isolated analytical queries in parallel and discard most of the results. Traditional warehouses are built for a few large, always-on clusters serving human analysts. Cloudflare already scales to millions of small, ephemeral units that cost nothing while idle.</p>
   </section>
 
-  <section class="sec">
-    <h2 class="sec-title">Agent stack on Cloudflare</h2>
-    <p class="text">Native DuckDB adds columnar analytical compute next to R2.</p>
-    <ul class="stack-grid">
-      <li class="stack-card proposed">
-        <div class="stack-kicker">Analytical compute · proposed</div>
-        <div class="stack-name">Native DuckDB</div>
-        <p class="stack-desc">Columnar SQL over R2, isolated per agent, with forks.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Runtime</div>
-        <div class="stack-name">Workers</div>
-        <p class="stack-desc">Runs the agent's code.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">State</div>
-        <div class="stack-name">SQLite in Durable Objects</div>
-        <p class="stack-desc"><code>this.sql</code> for rows, lookups, and transactions.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Parallel work</div>
-        <div class="stack-name">Sub-agents</div>
-        <p class="stack-desc">Child Durable Objects with isolated storage.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Computer</div>
-        <div class="stack-name">Sandbox</div>
-        <p class="stack-desc">Linux machines started on demand.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Browser</div>
-        <div class="stack-name">Browser Run</div>
-        <p class="stack-desc">Pages, forms, and scripts.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Code</div>
-        <div class="stack-name">Artifacts</div>
-        <p class="stack-desc">Git repositories an agent can fork.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Models</div>
-        <div class="stack-name">Workers AI</div>
-        <p class="stack-desc">Inference next to the agent.</p>
-      </li>
-      <li class="stack-card">
-        <div class="stack-kicker">Storage</div>
-        <div class="stack-name">R2</div>
-        <p class="stack-desc">Object storage with zero egress fees.</p>
-      </li>
-    </ul>
+  <section id="the-wall" class="sec">
+    <h2 class="sec-title">1. The wall: why today's options fail an agent</h2>
+    <p class="text">An agent on Cloudflare needs to scan and aggregate a 10 GB Parquet file in R2. SQLite favors row lookups, a Worker isolate limits working memory, and an external warehouse requires a separate compute service.</p>
+    <figure class="figure">
+      <div class="svg-wrap">
+        <svg id="wall-diagram" viewBox="12 0 1040 250" role="group" aria-label="An agent querying 10 GB in R2 hits limits in SQLite, DuckDB-Wasm, and external warehouses"></svg>
+      </div>
+    </figure>
+  </section>
+
+  <section id="shape-mismatch" class="sec">
+    <h2 class="sec-title">2. The shape mismatch: warehouses vs. Cloudflare</h2>
+    <p class="text">Agents need isolated analytical compute that starts fast, runs for seconds, and scales to zero.</p>
+    <figure class="figure">
+      <div class="svg-wrap">
+        <svg id="shape-diagram" viewBox="12 0 1040 240" role="group" aria-label="Comparison between an always-on warehouse cluster and many ephemeral DuckDB instances next to R2"></svg>
+      </div>
+    </figure>
   </section>
 
   <section id="worked-case" class="sec">
     <h2 class="sec-title">Worked case: clean 10 TB of card transactions</h2>
-    <p class="text">Partition 10 TB of Parquet on R2 by card ID, fan out 1,024 DuckDB containers, and write each cleaning strategy to its own fork.</p>
-
-    <figure class="figure">
-      <div class="svg-wrap">
-        <svg id="fanout-diagram" viewBox="12 0 1040 165" role="group" aria-label="Fan-out diagram: 10 TB partitioned Parquet on R2 read by 1,024 DuckDB containers writing into a strategy fork"></svg>
-      </div>
-    </figure>
+    <p class="text">Partition 10 TB of Parquet on R2 by card ID, fan out 1,024 DuckDB containers (one per bucket), and write each cleaning strategy to its own fork.</p>
 
     <div class="calc-box">
       <div class="calc-controls">
@@ -469,43 +389,19 @@
     <p class="note">Extrapolated from a 51M-row (1.09 GB) local DuckDB run at 4 threads, 12 GB RAM, and published Container rates (~$0.40/hr). The model assumes balanced buckets, linear scaling, and a 15,000-vCPU account limit. It excludes startup, R2 I/O, and spill costs. The 10 TB case has not been measured on Cloudflare. <a href="https://github.com/willium/cf-analytics/tree/main/bench/card-cleaning">Read the benchmark</a>.</p>
   </section>
 
-  <section id="architecture" class="sec">
-    <h2 class="sec-title">Proposed architecture</h2>
-    <p class="text">The proposal places native DuckDB beside SQLite for small queries and in Containers near R2 for large scans. Iceberg backs the initial release, with DuckLake for small writes and multi-table transactions.</p>
-
-    <div class="fig-bar view-tabs" id="arch-tabs" role="tablist" aria-label="Architecture views">
-      <button class="vtab active" aria-controls="arch-panel" role="tab" aria-selected="true" data-view="full">Full System</button>
-      <button class="vtab" aria-controls="arch-panel" role="tab" aria-selected="false" data-view="sources">Sources and Jobs</button>
-      <button class="vtab" aria-controls="arch-panel" role="tab" aria-selected="false" data-view="tables">Tables</button>
-      <button class="vtab" aria-controls="arch-panel" role="tab" aria-selected="false" data-view="compute">Compute</button>
-      <button class="vtab" aria-controls="arch-panel" role="tab" aria-selected="false" data-view="forks">Forks</button>
-      <button class="vtab" aria-controls="arch-panel" role="tab" aria-selected="false" data-view="access">Access</button>
-    </div>
-
-    <figure class="figure" id="arch-panel" role="tabpanel" aria-label="Architecture view">
-      <div class="svg-wrap">
-        <svg id="arch-diagram" viewBox="12 0 1040 500" role="group" aria-label="Proposed Cloudflare analytical architecture"></svg>
-      </div>
-      <figcaption class="fig-caption">
-        <span id="arch-note">Data moves from sources on the left to query endpoints on the right.</span>
-        <span>Solid cards: existing products. Dashed: proposed. Dotted orange: fork pointer. Green: promotion.</span>
-      </figcaption>
-    </figure>
-  </section>
-
   <section id="api" class="sec">
-    <h2 class="sec-title">Forks API</h2>
-    <p class="text">In the proposed service, every agent connection opens a private, expiring fork with a spend limit. The local prototype opens forks explicitly and counts elapsed statement seconds.</p>
+    <h2 class="sec-title">3. Try 8, keep 1: disposable data forks</h2>
+    <p class="text">In the proposal, each agent connection opens a private fork pinned to one catalog snapshot, with an expiration time and a spend limit. One winner promotes atomically; the rest expire.</p>
 
     <figure class="figure">
       <div class="svg-wrap">
-        <svg id="fork-flow-diagram" viewBox="12 0 1040 175" role="group" aria-label="Fork lifecycle: base snapshot forks into parallel hypotheses, diff compares summaries, winner promotes atomically while others expire"></svg>
+        <svg id="fork-diagram" viewBox="12 0 1040 190" role="group" aria-label="One R2 snapshot fans out into 8 parallel forks, diff summarizes results, 1 promotes atomically and 7 expire"></svg>
       </div>
     </figure>
 
     <div class="api-columns">
       <section class="api-step" aria-labelledby="fork-code-title">
-        <h3 id="fork-code-title">1. Fan out, diff, and promote</h3>
+        <h3 id="fork-code-title">Forks API</h3>
         <div class="view-tabs" role="tablist" aria-labelledby="fork-code-title">
           <button class="vtab active" id="tab-fanout" type="button" role="tab" aria-controls="fork-fan-out" aria-selected="true">Fan out</button>
           <button class="vtab" id="tab-diff" type="button" role="tab" aria-controls="fork-diff" aria-selected="false">Diff</button>
@@ -557,8 +453,8 @@
       </section>
 
       <section class="api-step" aria-labelledby="fork-sim-title">
-        <h3 id="fork-sim-title">2. Stale-input policy</h3>
-        <p class="text">Test how promotion behaves when an input table changes after the fork opens.</p>
+        <h3 id="fork-sim-title">Stale-input policy</h3>
+        <p class="text">Test what happens when an input table changes after the fork opens.</p>
 
         <div class="demo-panel">
           <div class="demo-row">
@@ -634,7 +530,7 @@ duckdb &lt; clean.sql</code></pre>
 
   function addMarkers(svg) {
     const defs = el('defs', {}, svg);
-    for (const [id, col] of Object.entries({ slate: '#94A3B8', cf: '#F6821F', blue: '#0051C3', green: '#0A7B53' })) {
+    for (const [id, col] of Object.entries({ slate: '#94A3B8', cf: '#F6821F', green: '#0A7B53', red: '#DC2626' })) {
       const m = el('marker', { id: svg.id + '-' + id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, defs);
       el('path', { d: 'M0.5,1.5 L8.8,5 L0.5,8.5 z', fill: col }, m);
     }
@@ -643,8 +539,8 @@ duckdb &lt; clean.sql</code></pre>
   function card(parent, x, y, w, h, title, sub, cls = 'card') {
     const g = el('g', { transform: `translate(${x} ${y})` }, parent);
     el('rect', { class: cls, width: w, height: h, rx: 7 }, g);
-    el('text', { class: 't-h', x: 12, y: 21 }, g, title);
-    if (sub) el('text', { class: 't-s', x: 12, y: 37 }, g, sub);
+    el('text', { class: 't-h', x: 14, y: 23 }, g, title);
+    if (sub) el('text', { class: 't-s', x: 14, y: 40 }, g, sub);
     return g;
   }
 
@@ -668,30 +564,95 @@ duckdb &lt; clean.sql</code></pre>
     requestAnimationFrame(() => list.classList.add('ready'));
   }
 
-  // ---- 1. Fan-out Diagram (Worked Case) ----
-  const fanSvg = document.getElementById('fanout-diagram');
-  addMarkers(fanSvg);
-  card(fanSvg, 18, 36, 224, 92, 'R2 Bucket: card_txns', '10 TB Parquet', 'card-cf');
-  el('text', { class: 't-mono', x: 30, y: 92 }, fanSvg, 'hash(card_id) % 1024');
-  el('text', { class: 't-s', x: 30, y: 110 }, fanSvg, '~9.8 GB per bucket');
+  // ---- Visual 1: The Wall ----
+  const wallSvg = document.getElementById('wall-diagram');
+  addMarkers(wallSvg);
 
-  card(fanSvg, 300, 12, 230, 42, 'Container #0001 (DuckDB)', '4 vCPU · 12 GB · bucket 1', 'card-prop');
-  card(fanSvg, 300, 62, 230, 42, 'Container #0002 (DuckDB)', '4 vCPU · 12 GB · bucket 2', 'card-prop');
-  card(fanSvg, 300, 112, 230, 42, 'Container #1024 (DuckDB)', '4 vCPU · 12 GB · bucket 1024', 'card-prop');
+  card(wallSvg, 18, 86, 200, 76, 'Cloudflare Agent', 'Needs to scan & join', 'card-ul');
+  el('text', { class: 't-mono', x: 32, y: 146 }, wallSvg, '10 GB Parquet in R2');
 
-  card(fanSvg, 592, 40, 206, 84, 'Strategy Fork', 'Private namespace', 'card-ul');
-  el('text', { class: 't-s', x: 604, y: 94 }, fanSvg, 'Pinned snapshot · TTL · budget');
-  el('text', { class: 't-s', x: 604, y: 110 }, fanSvg, 'No shared tables modified');
+  const walls = [
+    { y: 12, title: 'SQLite in Durable Objects', sub: 'Row store · 10 GB database cap', err: 'Built for lookups, slow on scans' },
+    { y: 92, title: 'DuckDB-Wasm in a Worker', sub: '128 MB isolate RAM · 1 thread', err: 'No disk spill · OOMs on large joins' },
+    { y: 172, title: 'External Warehouse', sub: 'Snowflake, BigQuery, MotherDuck', err: 'Separate compute and credentials' }
+  ];
 
-  card(fanSvg, 856, 54, 184, 56, 'Promote Winner', 'Atomic commit to R2', 'card-green');
+  walls.forEach((w) => {
+    const cy = w.y + 32;
+    el('path', { class: 'edge-err', d: `M218,124 H254 V${cy} H286`, 'marker-end': 'url(#wall-diagram-red)' }, wallSvg);
+    const c = card(wallSvg, 290, w.y, 330, 64, w.title, w.sub, 'card-err');
+    el('text', { class: 't-err', x: 14, y: 55 }, c, '✕  ' + w.err);
+  });
 
-  for (const y of [33, 83, 133]) {
-    el('path', { class: 'edge', d: `M242,82 H270 V${y} H296`, 'marker-end': 'url(#fanout-diagram-slate)' }, fanSvg);
-    el('path', { class: 'edge-blue', d: `M530,${y} H560 V82 H588`, 'marker-end': 'url(#fanout-diagram-blue)' }, fanSvg);
+  // Proposed solution on the right
+  const prop = card(wallSvg, 680, 56, 356, 136, 'Proposed: Native DuckDB next to R2', 'Runs beside SQLite (small) or in Containers (fan-out)', 'card-prop');
+  el('text', { class: 't-ok', x: 14, y: 68 }, prop, '✓  Multi-core native execution & local disk spill');
+  el('text', { class: 't-ok', x: 14, y: 90 }, prop, '✓  Direct parallel range reads from R2');
+  el('text', { class: 't-ok', x: 14, y: 112 }, prop, '✓  Zero-copy forks with TTL & spend caps');
+
+  // ---- Visual 2: The Shape Mismatch ----
+  const shapeSvg = document.getElementById('shape-diagram');
+  addMarkers(shapeSvg);
+
+  // Left: Warehouse
+  el('rect', { class: 'zone-slate', x: 18, y: 16, width: 486, height: 208, rx: 9 }, shapeSvg);
+  el('rect', { class: 'zpill-slate', x: 32, y: 6, width: 174, height: 22, rx: 4 }, shapeSvg);
+  el('text', { class: 'ztxt-slate', x: 44, y: 20.5 }, shapeSvg, 'Traditional Warehouse');
+
+  card(shapeSvg, 36, 44, 150, 48, '3 Human Analysts', 'Few long-lived queries');
+  card(shapeSvg, 236, 44, 248, 112, '1 Large Shared Cluster', 'Always-on · billed while idle', 'card');
+  el('text', { class: 't-s', x: 250, y: 112 }, shapeSvg, '• Heavy compute stays warm');
+  el('text', { class: 't-s', x: 250, y: 130 }, shapeSvg, '• Shared state across users');
+  el('text', { class: 't-s', x: 250, y: 148 }, shapeSvg, '• Manual branch cleanup');
+  el('path', { class: 'edge', d: 'M186,68 H232', 'marker-end': 'url(#shape-diagram-slate)' }, shapeSvg);
+  el('text', { class: 't-s', x: 36, y: 196 }, shapeSvg, 'Built for steady BI teams, not 500 throwaway agent runs.');
+
+  // Right: Cloudflare
+  el('rect', { class: 'zone-cf', x: 536, y: 16, width: 500, height: 208, rx: 9 }, shapeSvg);
+  el('rect', { class: 'zpill-cf', x: 550, y: 6, width: 202, height: 22, rx: 4 }, shapeSvg);
+  el('text', { class: 'ztxt-cf', x: 562, y: 20.5 }, shapeSvg, 'Cloudflare Native DuckDB');
+
+  // Grid of small ephemeral units
+  for (let i = 0; i < 6; i++) {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = 554 + col * 102, y = 44 + row * 56;
+    const g = el('g', { transform: `translate(${x} ${y})` }, shapeSvg);
+    el('rect', { class: 'card-prop', width: 92, height: 46, rx: 6 }, g);
+    el('text', { class: 't-cf', x: 10, y: 19 }, g, `Agent #${i + 1}`);
+    el('text', { class: 't-s', x: 10, y: 35 }, g, 'DuckDB · 4s');
   }
-  el('path', { class: 'edge-green', d: 'M798,82 H852', 'marker-end': 'url(#fanout-diagram-green)' }, fanSvg);
+  card(shapeSvg, 872, 44, 146, 102, 'R2 Storage', 'Shared Parquet', 'card-cf');
+  el('text', { class: 't-s', x: 886, y: 112 }, shapeSvg, 'Zero egress');
+  el('text', { class: 't-s', x: 886, y: 128 }, shapeSvg, 'Storage billed at rest');
+  el('path', { class: 'edge-fork', d: 'M850,95 H868', 'marker-end': 'url(#shape-diagram-cf)' }, shapeSvg);
+  el('text', { class: 't-s', x: 554, y: 196 }, shapeSvg, 'Millions of isolated units wake up next to R2 and scale to zero.');
 
-  // ---- 2. Worked Case Calculator ----
+  // ---- Visual 3: Try 8, Keep 1 ----
+  const forkSvg = document.getElementById('fork-diagram');
+  addMarkers(forkSvg);
+
+  card(forkSvg, 18, 56, 184, 72, 'R2 Base Snapshot', 'Catalog pinned at t0', 'card-cf');
+  el('text', { class: 't-s', x: 32, y: 114 }, forkSvg, '0 bytes copied');
+
+  card(forkSvg, 258, 12, 214, 46, 'Fork h4 (winner)', 'Private namespace · $2 cap', 'card-green');
+  card(forkSvg, 258, 70, 214, 46, 'Six other forks', 'Private namespace · $2 cap', 'card-muted');
+  card(forkSvg, 258, 128, 214, 46, 'Fork h8', 'Private namespace · $2 cap', 'card-muted');
+
+  card(forkSvg, 532, 48, 212, 88, 'diff() & Checks', 'Parent agent compares', 'card-ul');
+  el('text', { class: 't-s', x: 546, y: 104 }, forkSvg, 'Row counts · schema · cost');
+  el('text', { class: 't-s', x: 546, y: 121 }, forkSvg, 'Runs valid_amounts check');
+
+  card(forkSvg, 804, 24, 232, 54, 'promote() → Shared', '1 atomic commit (h4)', 'card-green');
+  card(forkSvg, 804, 104, 232, 54, 'TTL Expiry → GC', '7 forks deleted automatically', 'card-muted');
+
+  for (const y of [35, 93, 151]) {
+    el('path', { class: 'edge-fork', d: `M202,92 H230 V${y} H254`, 'marker-end': 'url(#fork-diagram-cf)' }, forkSvg);
+    el('path', { class: 'edge', d: `M472,${y} H502 V92 H528`, 'marker-end': 'url(#fork-diagram-slate)' }, forkSvg);
+  }
+  el('path', { class: 'edge-green', d: 'M744,74 H774 V51 H800', 'marker-end': 'url(#fork-diagram-green)' }, forkSvg);
+  el('path', { class: 'edge', d: 'M744,110 H774 V131 H800', 'marker-end': 'url(#fork-diagram-slate)' }, forkSvg);
+
+  // ---- Worked Case Calculator ----
   const calcState = { strategy: 'A', data: 10, containers: 1024 };
   const secPerGb = { A: 3.5, B: 5.0 };
   const costPerSec = 0.00011;
@@ -733,126 +694,7 @@ duckdb &lt; clean.sql</code></pre>
   }
   updateCalc();
 
-  // ---- 3. Full System Architecture SVG ----
-  const svg = document.getElementById('arch-diagram');
-  addMarkers(svg);
-
-  el('rect', { class: 'zone-cf', x: 214, y: 24, width: 616, height: 458, rx: 9 }, svg);
-  el('rect', { class: 'zpill-cf', x: 228, y: 13, width: 92, height: 22, rx: 4 }, svg);
-  el('text', { class: 'ztxt-cf', x: 242, y: 27.5 }, svg, 'Cloudflare');
-
-  const gSrc = el('g', { id: 'g-sources', class: 'stage-group' }, svg);
-  const gTbl = el('g', { id: 'g-tables', class: 'stage-group' }, svg);
-  const gCmp = el('g', { id: 'g-compute', class: 'stage-group' }, svg);
-  const gFrk = el('g', { id: 'g-forks', class: 'stage-group' }, svg);
-  const gAcc = el('g', { id: 'g-access', class: 'stage-group' }, svg);
-
-  el('text', { class: 'col-lbl', x: 18, y: 44 }, gSrc, 'Sources');
-  card(gSrc, 18, 54, 174, 48, 'Workers & D1', 'Events, logs, app rows');
-  card(gSrc, 18, 114, 174, 48, 'Postgres & MySQL', 'Through Hyperdrive');
-  card(gSrc, 18, 174, 174, 48, 'Billing & SaaS APIs', 'Stripe, external webhooks');
-
-  el('text', { class: 'col-lbl', x: 230, y: 44 }, gSrc, 'Ingestion & Jobs');
-  card(gSrc, 230, 54, 176, 52, 'Basin Pipelines', 'Pushed events to Iceberg', 'card-cf');
-  card(gSrc, 230, 118, 176, 52, 'Basin Sources', 'Managed connectors', 'card-prop');
-  card(gSrc, 230, 182, 176, 52, 'Basin Jobs', 'Scheduled Python & SQL', 'card-prop');
-
-  el('path', { class: 'edge', d: 'M192,78 H226', 'marker-end': 'url(#arch-diagram-slate)' }, gSrc);
-  el('path', { class: 'edge', d: 'M192,138 H226', 'marker-end': 'url(#arch-diagram-slate)' }, gSrc);
-  el('path', { class: 'edge', d: 'M192,198 H226', 'marker-end': 'url(#arch-diagram-slate)' }, gSrc);
-
-  el('text', { class: 'col-lbl', x: 432, y: 44 }, gTbl, 'Tables on R2');
-  card(gTbl, 432, 54, 176, 52, 'R2 Storage', 'Parquet files, zero egress', 'card-cf');
-  card(gTbl, 432, 118, 176, 52, 'Basin Catalog', 'Iceberg REST & snapshots', 'card-cf');
-  card(gTbl, 432, 182, 176, 52, 'Managed DuckLake', 'Small writes, multi-table ACID', 'card-prop');
-
-  el('path', { class: 'edge', d: 'M406,80 H428', 'marker-end': 'url(#arch-diagram-slate)' }, gTbl);
-  el('path', { class: 'edge', d: 'M406,144 H428', 'marker-end': 'url(#arch-diagram-slate)' }, gTbl);
-  el('path', { class: 'edge', d: 'M406,208 H428', 'marker-end': 'url(#arch-diagram-slate)' }, gTbl);
-
-  el('text', { class: 'col-lbl', x: 634, y: 44 }, gCmp, 'Compute');
-  card(gCmp, 634, 54, 180, 52, 'Runtime DuckDB', 'Beside SQLite in DOs', 'card-prop');
-  card(gCmp, 634, 118, 180, 52, 'Container DuckDB', 'Fan-out & isolated scopes', 'card-prop');
-  card(gCmp, 634, 182, 180, 52, 'Basin SQL', 'Large read-only scans', 'card-cf');
-
-  el('path', { class: 'edge-blue', d: 'M608,144 H630', 'marker-end': 'url(#arch-diagram-blue)' }, gCmp);
-  el('path', { class: 'edge-blue', d: 'M608,208 H630', 'marker-end': 'url(#arch-diagram-blue)' }, gCmp);
-
-  el('rect', { class: 'zone-ul', x: 230, y: 266, width: 584, height: 196, rx: 8 }, gFrk);
-  el('rect', { class: 'zpill-ul', x: 244, y: 255, width: 176, height: 22, rx: 4 }, gFrk);
-  el('text', { class: 'ztxt-ul', x: 254, y: 269.5 }, gFrk, 'Agent Forks (Zero-Copy)');
-
-  card(gFrk, 246, 294, 156, 48, 'Fork h1 (winner)', 'Private namespace, TTL', 'card-green');
-  card(gFrk, 246, 350, 156, 48, 'Fork h2', 'Expires automatically', 'card-muted');
-  card(gFrk, 246, 406, 156, 48, 'Fork h3', 'Expires automatically', 'card-muted');
-
-  card(gFrk, 454, 336, 174, 72, 'Review & Promote', 'Diff summaries & checks', 'card-ul');
-  card(gFrk, 654, 344, 144, 56, 'Shared Tables', 'Atomic commit', 'card-green');
-
-  el('path', { class: 'edge-fork', d: 'M520,234 V294 H406', 'marker-end': 'url(#arch-diagram-cf)' }, gFrk);
-  el('path', { class: 'edge-green', d: 'M402,318 H430 V372 H450', 'marker-end': 'url(#arch-diagram-green)' }, gFrk);
-  el('path', { class: 'edge-green', d: 'M628,372 H650', 'marker-end': 'url(#arch-diagram-green)' }, gFrk);
-
-  el('text', { class: 'col-lbl', x: 852, y: 44 }, gAcc, 'Access');
-  card(gAcc, 852, 54, 184, 52, 'Worker Binding', 'Tenant-scoped queries', 'card-ul');
-  card(gAcc, 852, 118, 184, 52, 'MCP Server', 'Agents fork & diff', 'card-ul');
-  card(gAcc, 852, 182, 184, 52, 'HTTPS & Quack', 'Notebooks & external apps', 'card-ul');
-  card(gAcc, 852, 246, 184, 52, 'Iceberg REST', 'External query engines', 'card');
-
-  el('path', { class: 'edge-blue', d: 'M814,80 H848', 'marker-end': 'url(#arch-diagram-blue)' }, gAcc);
-  el('path', { class: 'edge-blue', d: 'M814,144 H848', 'marker-end': 'url(#arch-diagram-blue)' }, gAcc);
-  el('path', { class: 'edge-blue', d: 'M814,208 H848', 'marker-end': 'url(#arch-diagram-blue)' }, gAcc);
-
-  const ARCH_VIEWS = {
-    full: { focus: ['g-sources', 'g-tables', 'g-compute', 'g-forks', 'g-access'], note: 'Data moves from sources on the left to query endpoints on the right.' },
-    sources: { focus: ['g-sources'], note: 'Basin Pipelines handles pushed events. Basin Sources and Jobs pull from databases and APIs.' },
-    tables: { focus: ['g-tables'], note: 'Parquet files stay in R2. Iceberg handles open compatibility; DuckLake adds small-write inlining.' },
-    compute: { focus: ['g-compute'], note: 'Native DuckDB runs beside SQLite for small queries and in Containers for fan-out scans.' },
-    forks: { focus: ['g-forks', 'g-tables'], note: 'Each fork pins one catalog snapshot. A reviewer promotes the winning tables in one commit.' },
-    access: { focus: ['g-access', 'g-compute'], note: 'Workers use scoped bindings. Agents use MCP. External tools connect via HTTPS, Quack, or Iceberg REST.' }
-  };
-
-  const archTabs = [...document.querySelectorAll('#arch-tabs .vtab')];
-  archTabs.forEach((tab) => {
-    tab.addEventListener('click', () => {
-      archTabs.forEach((t) => {
-        t.classList.toggle('active', t === tab);
-        t.setAttribute('aria-selected', String(t === tab));
-      });
-      const v = ARCH_VIEWS[tab.dataset.view];
-      document.getElementById('arch-note').textContent = v.note;
-      for (const id of ['g-sources', 'g-tables', 'g-compute', 'g-forks', 'g-access']) {
-        document.getElementById(id).classList.toggle('muted', !v.focus.includes(id));
-      }
-    });
-  });
-
-  // ---- 4. Fork Lifecycle Diagram ----
-  const forkSvg = document.getElementById('fork-flow-diagram');
-  addMarkers(forkSvg);
-
-  card(forkSvg, 18, 52, 180, 68, 'Base Snapshot', 'Catalog pinned at t0', 'card-cf');
-  el('text', { class: 't-s', x: 30, y: 106 }, forkSvg, 'Zero bytes copied');
-
-  card(forkSvg, 256, 12, 210, 44, 'Fork h1 · budget $2', 'Writes qualifying_orders', 'card-green');
-  card(forkSvg, 256, 65, 210, 44, 'Fork h2 · budget $2', 'Writes qualifying_orders', 'card-muted');
-  card(forkSvg, 256, 118, 210, 44, 'Fork h3 · budget $2', 'Writes qualifying_orders', 'card-muted');
-
-  card(forkSvg, 530, 44, 210, 84, 'diff() & Checks', 'Parent agent compares', 'card-ul');
-  el('text', { class: 't-s', x: 542, y: 98 }, forkSvg, 'Row counts · schema · cost');
-  el('text', { class: 't-s', x: 542, y: 114 }, forkSvg, 'Runs valid_amounts check');
-
-  card(forkSvg, 804, 24, 236, 52, 'promote() → Shared Tables', 'Atomic commit of h1', 'card-green');
-  card(forkSvg, 804, 96, 236, 52, 'TTL Expiry → GC', 'Deletes h2 & h3 files', 'card-muted');
-
-  for (const y of [34, 87, 140]) {
-    el('path', { class: 'edge-fork', d: `M198,86 H226 V${y} H252`, 'marker-end': 'url(#fork-flow-diagram-cf)' }, forkSvg);
-    el('path', { class: 'edge', d: `M466,${y} H498 V86 H526`, 'marker-end': 'url(#fork-flow-diagram-slate)' }, forkSvg);
-  }
-  el('path', { class: 'edge-green', d: 'M740,70 H772 V50 H800', 'marker-end': 'url(#fork-flow-diagram-green)' }, forkSvg);
-  el('path', { class: 'edge', d: 'M740,102 H772 V122 H800', 'marker-end': 'url(#fork-flow-diagram-slate)' }, forkSvg);
-
-  // ---- 5. API Code Tabs & Demo ----
+  // ---- API Code Tabs & Demo ----
   const apiTabs = [...document.querySelectorAll('#api [role="tab"]')];
   apiTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -865,22 +707,20 @@ duckdb &lt; clean.sql</code></pre>
     });
   });
 
-  for (const tabs of [archTabs, apiTabs]) {
-    tabs.forEach((tab, index) => {
+  apiTabs.forEach((tab, index) => {
       tab.tabIndex = index === 0 ? 0 : -1;
       tab.addEventListener('click', () => {
-        for (const item of tabs) item.tabIndex = item === tab ? 0 : -1;
+        for (const item of apiTabs) item.tabIndex = item === tab ? 0 : -1;
       });
       tab.addEventListener('keydown', event => {
-        const next = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
-          ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+        const next = { ArrowLeft: (index + apiTabs.length - 1) % apiTabs.length,
+          ArrowRight: (index + 1) % apiTabs.length, Home: 0, End: apiTabs.length - 1 }[event.key];
         if (next === undefined) return;
         event.preventDefault();
-        tabs[next].click();
-        tabs[next].focus();
+        apiTabs[next].click();
+        apiTabs[next].focus();
       });
     });
-  }
   function openLinkedPanel() {
     const target = apiTabs.find(tab => '#' + tab.getAttribute('aria-controls') === location.hash);
     if (target) {
@@ -888,8 +728,6 @@ duckdb &lt; clean.sql</code></pre>
       document.getElementById(target.getAttribute('aria-controls')).scrollIntoView();
     }
   }
-  const view = new URLSearchParams(location.search).get('view');
-  archTabs.find(tab => tab.dataset.view === view)?.click();
   window.addEventListener('hashchange', openLinkedPanel);
   openLinkedPanel();
 

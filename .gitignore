@@ -12,3 +12,7 @@ worker-configuration.d.ts
 .claude/
 packages/cf-analytics/scratch/
 .DS_Store
+
+# Benchmark outputs
+bench/**/*.parquet
+bench/**/spill/

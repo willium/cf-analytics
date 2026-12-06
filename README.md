@@ -484,13 +484,13 @@ Note that Analytics Engine's pricing page currently states usage is unbilled. Mo
 
 | Phase | Deliverables | Dependencies | Validation goal |
 | --- | --- | --- | --- |
-| **1. Close the gaps** | Basin SQL Worker binding; Analytics Engine and D1 exports to Basin; published Basin SQL benchmarks. | None | Confirm developer demand for querying analytical data from Workers. |
-| **2. Databases** | Basin Databases on Iceberg: bindings, scopes, HTTPS/Quack endpoints, MCP server, overlay forks. | Larger instances, cache disk, fast startup | Verify per-tenant DuckDB speed and cost for dashboards, and test default agent forks. |
-| **3. Jobs and sources** | Basin Jobs; managed sources for D1, PostgreSQL, MySQL, and Stripe; promotion checks. | Phase 2 compute; connector ops team | Confirm customers trust Cloudflare to keep datasets current. |
-| **4. Lakehouse** | Managed DuckLake, cross-account sharing, catalog branches. | Catalog host; catalog-wide commits | Measure whether inlining and transactions improve small-write workloads over Iceberg. |
-| **5. Scale-out** | Same-dialect distributed execution. | DuckDB Scales release/license or alternative | Confirm one dialect handles both page-load queries and 100 TB joins. |
+| **1. Measure and bind** | Basin SQL Worker binding; the native-versus-WebAssembly gap measured on the [worked case](docs/why-cloudflare.md#a-worked-case-cleaning-10-tb-of-card-transactions); how the runtime accounts for SQLite memory in Durable Objects. | None | Confirm demand for querying from Workers, and size the case for native DuckDB. |
+| **2. DuckDB for every agent** | Native DuckDB beside SQLite in Durable Objects, or in a sidecar; overlay forks of shared tables through the Agents SDK and MCP. | Runtime memory budget; fast start | Agents use forks by default, and analyses run without managing machines. |
+| **3. Fan-out over R2** | Containers running DuckDB on one bucket each, writing into a fork. | Larger instance shapes, fast start at a fan-out of 1,000, measured R2 throughput | The 10 TB cleaning case finishes in minutes at close to the extrapolated cost. |
+| **4. Applications and jobs** | Tenant scopes for customer-facing analytics; Basin Jobs and managed sources for D1, PostgreSQL, MySQL, and Stripe. | Phase 2 engine; connector operations team | Customers trust Cloudflare to keep datasets current. |
+| **5. Catalog branches and scale-out** | Managed DuckLake with branches that change existing tables; same-dialect distributed execution. | Catalog host; catalog-wide commits; DuckDB Scales release and licence | One dialect handles an agent's small query and a 100 TB join. |
 
-Phases 2 and 3 can run in parallel. Do not block Phase 3 on Phase 4, because managed sources work on Iceberg tables and drive database adoption.
+Phases 2 and 3 can run in parallel once phase 1 has measured the native gap. Phase 4 reuses the phase 2 engine and does not wait for phase 5.
 
 ### Success metrics
 

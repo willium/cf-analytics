@@ -9,14 +9,14 @@ Sources → Jobs and Pipelines → Tables on R2 (Iceberg, DuckLake) → Compute 
 
 ```
 
-This repository contains a strategy document, system requirements, a design specification, and a runnable local prototype. You can [explore the interactive walkthrough](https://willium.github.io/cf-analytics/) or [run the prototype](https://www.google.com/search?q=%23run-the-prototype). All product facts come from vendor documentation read on 2026-12-05. Unverified items and documentation gaps appear in [What is and is not verified](https://www.google.com/search?q=%23what-is-and-is-not-verified).
+This repository contains a strategy document, system requirements, a design specification, and a runnable local prototype. You can [explore the interactive walkthrough](https://willium.github.io/cf-analytics/) or [run the prototype](#run-the-prototype). All product facts come from vendor documentation read on 2026-12-05. Unverified items and documentation gaps appear in [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Summary
 
 | Question | Answer |
 | --- | --- |
 | What is the gap? | Basin stores and scans data. It does not write data, run transformations, schedule jobs, connect to external sources, or serve a Worker through a binding. |
-| What should Cloudflare build? | Add four capabilities to Basin: a query binding, managed analytical databases on DuckDB, data jobs with maintained sources, and managed DuckLake tables. Add distributed execution in the same SQL dialect once DuckDB Scales ships. Support [forks](https://www.google.com/search?q=%23forks-many-parallel-analyses) across all layers so agents can run parallel analyses on the same data. |
+| What should Cloudflare build? | Add four capabilities to Basin: a query binding, managed analytical databases on DuckDB, data jobs with maintained sources, and managed DuckLake tables. Add distributed execution in the same SQL dialect once DuckDB Scales ships. Support [forks](#forks-many-parallel-analyses) across all layers so agents can run parallel analyses on the same data. |
 | Who is the initial audience? | Teams building on Workers that need customer-facing or internal analytics. The service must also support external applications hosted outside Cloudflare. |
 | Why would it succeed? | Integration and distribution. Applications, analytical data, data jobs, and access controls live in one account. Running DuckDB alone is not a differentiator because MotherDuck and Amazon Athena already offer it. |
 | What is the primary risk? | Cloudflare container instances are too small and start too slowly for interactive analytics. Maintaining data connectors also requires a dedicated operations team. |
@@ -38,13 +38,13 @@ pnpm demo
 
 | Example | Expected behavior |
 | --- | --- |
-| [Customer dashboard](https://www.google.com/search?q=examples/customer-dashboard/src/worker.ts) | Two organizations share the same customer ID. Row policies on both sides of the join return 4,200 cents in revenue for Acme and 900 cents for Harbor. |
-| [Parallel agent analyses](https://www.google.com/search?q=examples/agent-forks/src/analysis.ts) | Eight hypotheses pin the same snapshot and write to identical table names in isolated namespaces. A reviewer compares row counts and promotes the seven orders that meet the threshold. |
-| [Billing sync](https://www.google.com/search?q=examples/billing-sync/src/job.ts) | A duplicate invoice fails a validation check. A corrected retry resumes from the same source cursor. Two daily backfills replace their date ranges and record entries in the run history. |
+| [Customer dashboard](examples/customer-dashboard/src/worker.ts) | Two organizations share the same customer ID. Row policies on both sides of the join return 4,200 cents in revenue for Acme and 900 cents for Harbor. |
+| [Parallel agent analyses](examples/agent-forks/src/analysis.ts) | Eight hypotheses pin the same snapshot and write to identical table names in isolated namespaces. A reviewer compares row counts and promotes the seven orders that meet the threshold. |
+| [Billing sync](examples/billing-sync/src/job.ts) | A duplicate invoice fails a validation check. A corrected retry resumes from the same source cursor. Two daily backfills replace their date ranges and record entries in the run history. |
 
 Run a single example with `pnpm --filter <example-name> demo`, using `agent-forks-example`, `customer-dashboard-example`, or `billing-sync-example`. Run `pnpm test` to verify snapshots, promotion, expiry, restarts, and scheduling. Run `pnpm typecheck` to check the client, engine, and example code.
 
-To start a persistent local server, set `ANALYTICS_TOKEN` to a development secret and run `pnpm --filter cf-analytics serve`. The server listens on `[http://127.0.0.1:8788](http://127.0.0.1:8788)`. Set `DATA_DIR` to an absolute path to control where the server stores files. The Worker client requires `ANALYTICS_URL` and `ANALYTICS_TOKEN`, which grant full engine access. The examples use trusted SQL and fixture data.
+To start a persistent local server, set `ANALYTICS_TOKEN` to a development secret and run `pnpm --filter cf-analytics serve`. The server listens on `http://127.0.0.1:8788`. Set `DATA_DIR` to an absolute path to control where the server stores files. The Worker client requires `ANALYTICS_URL` and `ANALYTICS_TOKEN`, which grant full engine access. The examples use trusted SQL and fixture data.
 
 The walkthrough demonstrates the proposed managed service. The prototype simplifies several parts: it runs all queries in one process, stores files on local disk, measures budgets in elapsed statement seconds, and uses an in-memory billing fixture. Views and a SQL guard enforce row policies. Production tenant isolation, per-fork compute, R2 integration, managed scheduling, and a native Worker binding remain design work.
 
@@ -96,7 +96,7 @@ Four 2026 releases turned DuckDB from an embedded library into a foundation for 
 | --- | --- | --- |
 | [DuckLake 1.0](https://ducklake.select/) (April 2026; 1.1 in October) | MIT-licensed lakehouse format storing metadata in a SQL database and data in Parquet. Supports multi-table ACID transactions, snapshots, time travel, and small-write inlining. | Multiple processes can read and write one dataset. Inlining prevents small Worker writes from generating thousands of tiny files. |
 | [Quack](https://duckdb.org/quack/) (announced May 2026) | HTTP client-server protocol for DuckDB with multiple concurrent writers. Supported by DuckDB-Wasm. | Turns DuckDB into a connectable server. Lacks default TLS and warns against internet exposure, which Cloudflare's edge handles well. |
-| [DuckDB Scales](https://ducklabs.com/news/2026/12/01/duckdb-scales/) (December 1, 2026) | DuckDB extension that distributes queries across workers. A coordinator splits plans into stages, and workers exchange intermediate files through object storage without direct communication. | Provides one SQL dialect from a single node to hundreds. See [Distributed execution in one dialect](https://www.google.com/search?q=%235-distributed-execution-in-one-dialect) for current limitations. |
+| [DuckDB Scales](https://ducklabs.com/news/2026/12/01/duckdb-scales/) (December 1, 2026) | DuckDB extension that distributes queries across workers. A coordinator splits plans into stages, and workers exchange intermediate files through object storage without direct communication. | Provides one SQL dialect from a single node to hundreds. See [Distributed execution in one dialect](#5-distributed-execution-in-one-dialect) for current limitations. |
 | [Amazon Athena powered by DuckDB](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/) (preview, December 1, 2026) | Uses DuckDB and Scales as Athena's engine in five regions. AWS claims queries run up to 2x faster at up to 50% lower cost than Athena v3. | AWS now sells managed DuckDB over S3, directly competing with Basin SQL. |
 
 [MotherDuck](https://motherduck.com/) sets the baseline for managed DuckDB:
@@ -127,7 +127,7 @@ The target workflow is a single request: combine application events, production 
 | **Unified access control.** | The Worker serving a page already authenticates the user. A tenant-scoped binding removes token exchanges and duplicate permission systems. |
 | **Built-in orchestration.** | MotherDuck notes that Flights is not a worker pool with a queue or distributed state, pointing users to Airflow or Prefect for complex workflows. Cloudflare already has Workflows, Queues, and Cron Triggers in the same account. |
 | **Distribution.** | Every Workers account can add a database with one configuration block. Platforms hosting thousands of customer apps can provision databases the same way they provision Workers. |
-| **Compute cost.** | At Cloudflare's list rates, raw container compute costs roughly half as much as an equivalent managed job runtime elsewhere. See [Pricing](https://www.google.com/search?q=%23pricing). |
+| **Compute cost.** | At Cloudflare's list rates, raw container compute costs roughly half as much as an equivalent managed job runtime elsewhere. See [Pricing](#pricing). |
 
 ### Claims to avoid
 
@@ -151,7 +151,7 @@ The target workflow is a single request: combine application events, production 
 | --- | --- | --- |
 | Product engineering teams | Embed customer-facing usage, revenue, or activity analytics in an app. | Joins, per-tenant isolation, page-load latency, and a Worker binding. |
 | Small engineering teams | Answer business questions across app events, production databases, and billing. | Maintained data sources, scheduled transformations, and notebook access. |
-| AI agents | Investigate datasets in parallel, test transformations, and repair pipelines. | Per-analysis [forks](https://www.google.com/search?q=%23forks-many-parallel-analyses) with isolated compute and spend caps, promotion workflows, and job management tools. |
+| AI agents | Investigate datasets in parallel, test transformations, and repair pipelines. | Per-analysis [forks](#forks-many-parallel-analyses) with isolated compute and spend caps, promotion workflows, and job management tools. |
 | Multi-tenant platforms | Provide analytics to thousands of hosted customer apps without managing individual warehouses. | API-driven database provisioning at Workers for Platforms scale, with near-zero idle cost. |
 | External applications | Use Cloudflare as an analytical backend from another cloud. | Standard endpoints, credentials, and zero dependency on Workers. |
 
@@ -402,7 +402,7 @@ Most analytical tasks derive new tables, so Stage 1 covers the majority of use c
 | **Snapshot retention** | Parent compaction and expiration must not delete files pinned by active forks. Short default TTLs bound storage retention. |
 | **Stale inputs** | Detecting changed output tables is straightforward. Handling changed input tables requires a configurable policy (warn, reject, or re-run), enabled by logging read lineage. |
 | **Mid-analysis forking** | Container snapshots (in beta) capture filesystems, not memory or running processes. Forking mid-analysis starts a new instance and re-reads tables, which requires fast instance startup. |
-| **Instance density** | Running hundreds of concurrent forks multiplies the fast-start requirement from [Basin Databases](https://www.google.com/search?q=%232-basin-databases-managed-analytical-compute). |
+| **Instance density** | Running hundreds of concurrent forks multiplies the fast-start requirement from [Basin Databases](#2-basin-databases-managed-analytical-compute). |
 
 ## System design
 
@@ -527,6 +527,17 @@ These proposed targets require validation during rollout:
 
 Nothing in this proposal has been built or benchmarked in production.
 
+**Verified by the local prototype** (DuckDB 2.0.1 and DuckLake, in one Node process; `pnpm test` and `pnpm demo`):
+
+* Sibling forks pinned to one catalog snapshot keep reading it after the parent changes, and write same-named tables without colliding.
+* Promotion is rejected when a table the fork read has changed. `onStale: "rerun"` re-executes the fork's recorded statements on the new base. Promotion is rejected as a conflict when the promoted table changed on the parent.
+* Fork state and pinned data survive an engine restart. Expiry closes a fork and its children.
+* Row policies applied on both sides of a join give two tenants different results from the same SQL.
+* A promotion publishes several tables in one catalog snapshot. Expiry deletes the files only the fork wrote and leaves shared tables readable.
+* A job whose check fails publishes nothing and keeps its cursor. The corrected retry resumes from that cursor. Two scheduler deliveries for one slot start one run.
+
+**Not verified by the prototype:** the Worker example runs under Node and has not run in Workers; nothing runs in a Container or reads R2; all forks share one process, so there is no per-fork compute; budgets count elapsed statement seconds; tenant isolation relies on views and a SQL guard, not engine-level security.
+
 **Verified from vendor documentation on 2026-12-05:**
 
 * Cloudflare limits, availability, and pricing for Analytics Engine, Basin Pipelines, Basin Catalog, Basin SQL, D1, Durable Objects, Containers, Workers, and K2.
@@ -561,7 +572,7 @@ Nothing in this proposal has been built or benchmarked in production.
 * DuckDB's write coverage to Basin Catalog Iceberg tables supports production transformations.
 * Small Cloudflare instances can achieve ~100 ms startup times.
 * DuckLake inlining improves small-write workloads enough to justify a second table format.
-* The estimated compute margin in [Pricing](https://www.google.com/search?q=%23pricing) holds under real utilization.
+* The estimated compute margin in [Pricing](#pricing) holds under real utilization.
 * Default forks produce better or cheaper agent analyses than shared read-only connections.
 
 ## Sources

@@ -48,3 +48,25 @@ test("two scheduler deliveries for a slot start just one run", async () => {
   const runs = await Promise.all([start(), start()]);
   expect(runs.filter(r => r.run)).toHaveLength(1);
 });
+
+test("a promotion publishes every table in one catalog snapshot", async () => {
+  const fork = await db.fork({ name: "pair", admin: true });
+  await db.forkQuery({ id: fork.id, sql: "CREATE TABLE a AS SELECT 1 AS x; CREATE TABLE b AS SELECT 2 AS y" });
+  const before = await db.snapshot();
+  const result = await db.promote({ id: fork.id, tables: ["a", "b"] });
+  const after = await db.snapshots({ since: before });
+  const published = after.filter(s => s.changes.tables_created?.some(t => t.startsWith("main.")));
+  expect(published.map(s => s.id)).toEqual([result.snapshot]);
+  expect(published[0]?.changes.tables_created?.sort()).toEqual(["main.a", "main.b"]);
+});
+
+test("expiry deletes the files a fork wrote and leaves the shared tables readable", async () => {
+  const fork = await db.fork({ name: "scratch", ttl: "1 minute" });
+  await db.forkQuery({ id: fork.id, sql: "CREATE TABLE big AS SELECT range AS n FROM range(1000)" });
+  now += 60000;
+  await db.sweep();
+  const info = await db.forkInfo({ id: fork.id });
+  expect(info.status).toBe("expired");
+  expect(info.filesRemoved).toBeGreaterThan(0);
+  expect((await db.query("FROM orders")).rows).toEqual([{ n: 1 }]);
+});

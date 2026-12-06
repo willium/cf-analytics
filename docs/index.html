@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudflare Basin as an analytical environment</title>
-<meta name="description" content="A proposal for joining application events, production records, and billing data on Cloudflare. Explore managed sources, DuckDB compute, analytical forks, and the local prototype.">
+<meta name="description" content="Every Durable Object has SQLite. Every agent should have DuckDB: native analytical compute next to R2, with forks for parallel analyses.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.5 22H9.2a5.2 5.2 0 0 1-.8-10.3A7 7 0 0 1 21.8 10a4.8 4.8 0 0 1 1.7 12Z' fill='%23F6821F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -235,7 +235,7 @@
   .edge-green { fill: none; stroke: #0A7B53; stroke-width: 1.5; }
   .edge-uses { fill: none; stroke: #C44D00; stroke-width: 1.2; stroke-dasharray: 1 3.5; stroke-linecap: round; }
   .uses { font-size: 9.5px; font-weight: 500; fill: var(--cf-deep); text-anchor: middle; }
-  #diagram a text, #current-diagram a text { text-decoration: underline; }
+  #diagram a text { text-decoration: underline; }
 
   /* ---- API Walkthrough ---- */
   .api-step {
@@ -305,9 +305,30 @@
   .run-history li, .delivery-list li { margin-bottom: 7px; }
   .run-history span { display: block; }
   .local-run .code-block { max-width: 78ch; margin: 10px 0; }
-  .current-state { margin: 12px 0; }
-  .current-state summary { cursor: pointer; color: var(--blue); }
-  .current-state[open] summary { margin-bottom: 8px; }
+  .lead { font-size: 22px; line-height: 1.35; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 12px; max-width: 30em; }
+  .primitive-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; padding: 0; }
+  .primitive-grid li { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+  .primitive-grid .kind { display: block; font-size: 11px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+  .primitive-grid .name { display: block; font-weight: 600; font-size: 14px; }
+  .primitive-grid .what { display: block; font-size: 12.5px; color: var(--ink-2); }
+  .primitive-grid li.missing { border: 1.5px dashed var(--cf); background: var(--cf-soft); }
+  .primitive-grid li.missing .kind { color: var(--cf-deep); }
+  .compare { border-collapse: collapse; margin: 12px 0; max-width: 100%; font-size: 13.5px; }
+  .compare caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+  .compare th, .compare td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .compare th { font-weight: 600; color: var(--ink); }
+  .compare td { color: var(--ink-2); }
+  .table-wrap { overflow-x: auto; }
+  .calc { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-width: 920px; }
+  .calc-controls { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+  .calc-controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .calc-controls select { font: inherit; font-size: 13px; font-weight: 400; color: var(--ink); padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+  .calc-out { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+  .calc-out div { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .calc-out dt { font-size: 11.5px; color: var(--ink-3); }
+  .calc-out dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .calc-note { font-size: 12.5px; color: var(--ink-3); margin: 6px 0 0; max-width: 84ch; }
+  .calc-warn { color: var(--red); }
   @media (max-width: 760px) { .workload-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 </style>
 </head>
@@ -334,32 +355,96 @@
 <main class="doc">
 
   <h1 class="sr-only" id="proposal-title">Cloudflare for data work</h1>
-  <section id="problem" class="sec">
-    <h2 class="sec-title">Workloads leave Cloudflare when they need analytics</h2>
-    <p class="text">Teams build an application on Workers, keep its state in D1, and stream its events into R2. Then they need a customer-facing dashboard, a join against billing, or an agent that can analyze production data. Basin ingests events and scans Iceberg tables, but its SQL engine cannot write, there is no compute per tenant, and a Worker cannot query it through a binding.</p>
-    <p class="text">So the joined tables get built somewhere else, in Snowflake, ClickHouse, or MotherDuck. The compute, the agent workflows, and the growth in spend follow the data.</p>
+  <section id="thesis" class="sec">
+    <p class="lead">Every Durable Object has SQLite. Every agent should have DuckDB.</p>
+    <p class="text">Cloudflare is building the platform agents run on, and it already gives every agent its own transactional database. Agents also need to compute over data: a file they were handed, an API export, logs, Parquet in R2. This proposal gives each agent an analytical engine of its own: DuckDB, running natively next to R2, with forks so that many analyses can run against the same data at once.</p>
+    <p class="text"><a href="https://github.com/willium/cf-analytics/blob/main/docs/why-cloudflare.md">Read the full argument</a>, or <a href="#worked-case">go to the worked case</a>.</p>
+  </section>
+  <section id="toolkit" class="sec">
+    <h2 class="sec-title">What an agent gets on Cloudflare</h2>
+    <p class="text">An agent on Cloudflare can already run code, keep state, start a computer, drive a browser, fork code, and call models. It cannot run an analytical query of any size next to its data.</p>
+    <ul class="primitive-grid" aria-label="Agent capabilities on Cloudflare">
+      <li><span class="kind">Runtime</span><a class="name" href="https://developers.cloudflare.com/workers/">Workers</a><span class="what">Runs the agent's code</span></li>
+      <li><span class="kind">State</span><a class="name" href="https://developers.cloudflare.com/agents/api-reference/store-and-sync-state/">SQLite in Durable Objects</a><span class="what"><code>this.sql</code>: rows, lookups, transactions</span></li>
+      <li><span class="kind">Parallel work</span><a class="name" href="https://developers.cloudflare.com/agents/agent-class/sub-agents/">Sub-agents</a><span class="what">Child agents with their own storage</span></li>
+      <li><span class="kind">Computer</span><a class="name" href="https://developers.cloudflare.com/sandbox/">Sandbox</a><span class="what">A Linux machine on demand</span></li>
+      <li><span class="kind">Browser</span><a class="name" href="https://developers.cloudflare.com/browser-run/">Browser Run</a><span class="what">Pages, forms, and scripts</span></li>
+      <li><span class="kind">Code</span><a class="name" href="https://developers.cloudflare.com/artifacts/">Artifacts</a><span class="what">Git repositories an agent can fork</span></li>
+      <li><span class="kind">Models</span><a class="name" href="https://developers.cloudflare.com/workers-ai/">Workers AI</a><span class="what">Inference next to the agent</span></li>
+      <li><span class="kind">Storage</span><a class="name" href="https://developers.cloudflare.com/r2/">R2</a><span class="what">Object storage with no egress fees</span></li>
+      <li class="missing"><span class="kind">Analytical compute · proposed</span><span class="name">DuckDB</span><span class="what">Columnar SQL over R2, native, one per agent, forkable</span></li>
+    </ul>
+    <p class="text">A model cannot read a hundred thousand rows. It has to write a query and read the answer. SQLite stores rows and is slow at scans and aggregates, so the agent's own database is the wrong engine for that query. Most of the data is small: MotherDuck was founded on the observation that most analytical workloads fit on one machine (<a href="https://motherduck.com/blog/big-data-is-dead/">Big Data is Dead</a>), and an agent's working set is usually smaller still. An agent needs an engine of its own, not a seat in a warehouse.</p>
   </section>
   <section id="why-now" class="sec">
     <h2 class="sec-title">Why now</h2>
     <ol class="delivery-list">
-      <li><strong>DuckDB became a cloud engine.</strong> In 2026, DuckLake added transactional tables that many processes can write on object storage, Quack added a client-server protocol, and DuckDB Scales added distributed queries. On December 1, AWS put DuckDB inside Athena, in preview. A read-only scan engine over Iceberg is no longer the baseline.</li>
-      <li><strong>Agents changed how analysis is done.</strong> A person runs a few queries and keeps a few long-lived branches. An agent runs many analyses in parallel and discards most of them. It needs a private copy of the data that it cannot damage shared tables from, a spending limit, and a way to publish the one result worth keeping. MotherDuck isolates compute per agent and can clone a database, but it has no branches to merge back. Bauplan branches the whole catalog, but nothing deletes its branches unless someone does.</li>
+      <li><strong>DuckDB became a cloud engine.</strong> In 2026 DuckLake added transactional tables that many processes can write on object storage, Quack added a client-server protocol, and DuckDB Scales added distributed queries. On December 1, AWS put DuckDB inside Athena, in preview.</li>
+      <li><strong>Agents changed how analysis is done.</strong> A person runs a few queries and keeps a few long-lived branches. An agent runs many analyses in parallel and discards most of them. It needs a private copy of the data that cannot damage shared tables, a spending limit, and a way to publish the one result worth keeping. MotherDuck isolates compute per agent and can clone a database, but it has no branches to merge back. Bauplan branches the whole catalog, but nothing deletes its branches unless someone does.</li>
     </ol>
-    <p class="text">Cloudflare already runs most of the stack an application or an agent needs: the runtime (Workers), the authentication boundary, isolated agent state (Durable Objects and sub-agents), and code that can be forked (Artifacts). The missing piece is analytical compute that is isolated per tenant or agent, can be forked, and sits on R2.</p>
   </section>
-  <section id="proposal" class="sec">
-    <h2 class="sec-title">The proposal</h2>
-    <p class="text">Turn Basin from storage and scans into a place where analytical work runs:</p>
-    <ul class="delivery-list">
-      <li><strong>Query from code.</strong> Add a Worker binding for Basin SQL. Then back the binding with managed DuckDB instances, one per tenant, that scale to zero.</li>
-      <li><strong>Fork data like code.</strong> Make every agent connection a fork: pinned to one catalog snapshot, private for writes, with an expiry and a hard spending limit. Fifty agents can run analyses in parallel without touching the shared tables, and the result worth keeping is promoted in one commit.</li>
-      <li><strong>Keep data current.</strong> Add a managed job runtime, built on Workflows, that syncs D1, Postgres, and billing APIs into tables on R2, with no outside orchestrator.</li>
-    </ul>
-    <p class="text">Tables stay in open formats on R2 and remain reachable from applications hosted elsewhere. Basin Databases, Basin Jobs, and Basin Sources are proposed names.</p>
+  <section id="granularity" class="sec">
+    <h2 class="sec-title">Why it fits Cloudflare: granularity, not geography</h2>
+    <p class="text">Proximity to the user does not make a join faster, so this is not an argument for edge analytics. Warehouses are built for a few large clusters that stay up. Cloudflare is built for millions of small, isolated units that cost nothing while idle. Agents produce analytical work in that shape: many small analyses, each short-lived, most of them thrown away. Large jobs take the same shape when the data can be split, as the <a href="#worked-case">worked case</a> shows.</p>
+  </section>
+  <section id="native" class="sec">
+    <h2 class="sec-title">Why native, not WebAssembly</h2>
+    <p class="text">DuckDB already runs in a Worker as WebAssembly. Per node, native execution is better on every axis that matters for analytics, and the penalties multiply. How large the gap is has not been measured yet; that number is what justifies the engineering.</p>
+    <div class="table-wrap"><table class="compare">
+      <thead><tr><th scope="col"></th><th scope="col">DuckDB-Wasm in a Worker</th><th scope="col">Native DuckDB</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Cores</th><td>One thread per isolate</td><td>Every core, through parallel execution</td></tr>
+        <tr><th scope="row">Memory</th><td><a href="https://developers.cloudflare.com/workers/platform/limits/">128 MB per isolate</a>, shared with the engine</td><td>Gigabytes</td></tr>
+        <tr><th scope="row">Disk</th><td>None: a large join, sort, or window must fit in memory</td><td>Spills to local disk</td></tr>
+        <tr><th scope="row">Reading R2</th><td>Through <code>fetch</code>, six connections per request</td><td>DuckDB's own parallel range reads</td></tr>
+        <tr><th scope="row">Vector instructions</th><td>128-bit WebAssembly SIMD</td><td>Whatever the CPU provides</td></tr>
+        <tr><th scope="row">Extensions</th><td>Only those built for WebAssembly</td><td>DuckLake, Iceberg, and the object-storage reader, native</td></tr>
+      </tbody>
+    </table></div>
+    <p class="text">The precedent exists. SQLite in Durable Objects is not WebAssembly; Cloudflare describes it as a database that <a href="https://blog.cloudflare.com/sqlite-in-durable-objects/">“executes as a local library embedded inside your application”</a>. The 128 MB limit is on the isolate's JavaScript memory, so it need not bind a native engine beside SQLite. How the runtime accounts for SQLite's memory today is not documented in the pages read.</p>
+    <div class="table-wrap"><table class="compare">
+      <caption>Two places native DuckDB could run</caption>
+      <thead><tr><th scope="col"></th><th scope="col">In the runtime, beside SQLite</th><th scope="col">In a Container</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Starts</th><td>With the Durable Object</td><td>In 1 to 3 seconds</td></tr>
+        <tr><th scope="row">Size</th><td>What the runtime allows</td><td>Up to 4 vCPU and 12 GiB by default</td></tr>
+        <tr><th scope="row">Suits</th><td>An agent's own small analyses</td><td>Large scans split into many buckets</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+  <section id="worked-case" class="sec">
+    <h2 class="sec-title">A worked case: cleaning 10 TB of card transactions</h2>
+    <p class="text">A data scientist wants an agent to try different cleaning strategies on about 1 TB of card transactions. Today they run DuckDB over Parquet in a Modal sandbox, and every try is a full pass over the data. For a demonstration, scale it to 10 TB: too large for a laptop, nowhere near warehouse scale.</p>
+    <div class="table-wrap"><table class="compare">
+      <caption>Measured: 51 million synthetic transactions (1.09 GB of Parquet), DuckDB limited to 4 threads and 12 GB</caption>
+      <thead><tr><th scope="col">Strategy</th><th scope="col">Three runs</th><th scope="col">Per GB</th></tr></thead>
+      <tbody>
+        <tr><td>A: drop pending, normalize merchant names, remove exact duplicates</td><td>3.77 to 3.87 s</td><td>about 3.5 s</td></tr>
+        <tr><td>B: A, plus duplicates within two minutes on the same card</td><td>5.30 to 5.54 s</td><td>about 5.0 s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="text">Both strategies only compare rows from the same card. Partition the Parquet on R2 by a hash of the card ID, and each bucket can be cleaned by its own container. The total work stays the same; the wait shrinks with the number of containers.</p>
+    <div class="calc" id="calc">
+      <div class="calc-controls">
+        <label>Strategy<select id="calc-strategy"><option value="a">A: exact duplicates</option><option value="b" selected>B: duplicates within two minutes</option></select></label>
+        <label>Data<select id="calc-size"><option value="1">1 TB</option><option value="10" selected>10 TB</option></select></label>
+        <label>Containers, one bucket each<select id="calc-buckets"><option>1</option><option>16</option><option>64</option><option>256</option><option selected>1024</option></select></label>
+      </div>
+      <dl class="calc-out" aria-live="polite">
+        <div><dt>Wait, before start-up</dt><dd id="calc-wall">–</dd></div>
+        <div><dt>Container time</dt><dd id="calc-box">–</dd></div>
+        <div><dt>Compute at list price</dt><dd id="calc-cost">–</dd></div>
+        <div><dt>Data per container</dt><dd id="calc-bucket">–</dd></div>
+        <div><dt>Strategies at once</dt><dd id="calc-concurrent">–</dd></div>
+      </dl>
+      <p class="calc-note" id="calc-note">Linear extrapolation from the measurement above.</p>
+    </div>
+    <p class="text">The measurement ran on an Apple M5 laptop with the file on local disk, so it is optimistic for a cloud container reading R2. Cost uses the published Containers rates for 4 vCPU and 12 GiB, about $0.40 an hour, before disk, R2 operations, and included usage. The default account limit of 15,000 concurrent vCPU sets how many strategies run at once. <a href="https://github.com/willium/cf-analytics/tree/main/bench/card-cleaning">Run the benchmark</a>.</p>
+    <p class="text">Free egress is a reason to keep this dataset on R2, and the data scientist could get that saving today while keeping Modal. It is not, by itself, a reason to compute on Cloudflare. The reasons to compute on Cloudflare are throughput next to the bucket, a thousand engines without managing machines, and forks that keep each strategy's output apart until one is promoted.</p>
   </section>
   <section id="workloads" class="sec">
-    <h2 class="sec-title">What it looks like</h2>
-    <p class="text" id="api">An agent needs a private place to write and a safe way to publish. A customer dashboard needs a quick answer scoped to one tenant. A sync job needs to recover exactly where it left off. Each example below runs in the local prototype.</p>
+    <h2 class="sec-title">Forks, in the prototype</h2>
+    <p class="text" id="api">Each strategy in the worked case runs in a fork: pinned to one catalog snapshot, writing only to private tables, with an expiry and a budget. The same engine also serves a dashboard scoped to one tenant and a sync job that recovers where it left off. Each example runs in the local prototype on real DuckDB and DuckLake.</p>
     <div class="fig-bar view-tabs" role="tablist" aria-label="Three uses">
       <button id="agents-tab" class="vtab active" type="button" role="tab" aria-controls="agents-view" aria-selected="true" data-view="agents">Agent forks</button>
       <button id="dashboard-tab" class="vtab" type="button" role="tab" aria-controls="dashboard-view" aria-selected="false" data-view="dashboard">Customer dashboard</button>
@@ -613,6 +698,7 @@
   </section>
   <section id="architecture" class="sec">
     <h2 class="sec-title">Architecture</h2>
+    <p class="text">The full system, once the later phases land. Agents use the compute column and its forks first; sources, jobs, and dashboards are later uses of the same engine.</p>
     <p class="text">Managed sources pull from databases and billing APIs. Jobs validate incoming rows and publish them to shared tables on R2. Native DuckDB instances run near the bucket, with separate compute for interactive queries and backfills. Workers use a tenant-scoped binding. Notebooks and external applications connect through HTTPS or Quack.</p>
     <p class="text">Iceberg supports the initial design. The proposal adds DuckLake for small writes and transactions spanning multiple tables. Basin SQL continues to serve large, read-only scans.</p>
     <div id="system-views">
@@ -634,31 +720,26 @@
         </figcaption>
       </figure>
     </div>
-    <details id="current-state" class="current-state">
-      <summary>What does a team have to assemble today?</summary>
-    <p class="text">One team wants to answer one question that needs its application events, its D1 database, and its billing data. Basin stores and scans data. The team has to choose and run everything else.</p>
-    <figure class="figure" id="current-assembly">
-      <div class="svg-wrap">
-        <svg id="current-diagram" viewBox="12 16 1040 412" role="group" aria-label="Today a team sends its application events, D1 database, and billing data through five services outside Cloudflare to answer one question. Five Cloudflare products exist, and each stops before the question is answered."></svg>
-      </div>
-      <figcaption class="fig-caption">The orange labels show which proposed part would handle each piece. Red text shows where each Cloudflare product stops today.</figcaption>
-    </figure>
-    </details>
+  </section>
+  <section id="not-the-argument" class="sec">
+    <h2 class="sec-title">What this is not arguing</h2>
+    <ul class="delivery-list">
+      <li><strong>Edge analytics.</strong> Analytical speed depends on distance to the data, not to the user.</li>
+      <li><strong>Free egress as the reason to compute on Cloudflare.</strong> It benefits any compute that reads R2, including competitors'.</li>
+      <li><strong>A bundle of ingestion, orchestration, warehouse, and dashboards.</strong> Dashboards and data jobs are later uses of the engine, not the reason for it.</li>
+      <li><strong>“We also run DuckDB.”</strong> MotherDuck and Amazon Athena already do. The new parts are an engine for every agent and forks of shared tables.</li>
+    </ul>
   </section>
   <section id="delivery" class="sec">
     <h2 class="sec-title">Delivery phases</h2>
-    <p class="text">A binding for the existing scan engine can test demand immediately. Managed databases and ingestion can then develop together on Iceberg while the team evaluates DuckLake.</p>
     <ol class="delivery-list">
-      <li><strong>A Basin SQL binding.</strong> Let a Worker query existing tables through <code>env.LAKE.query()</code>. Add D1 exports and Analytics Engine delivery, and publish latency and concurrency measurements.</li>
-      <li><strong>Managed databases.</strong> Give each scope a native DuckDB instance. Offer a Worker binding, HTTPS and Quack endpoints, and private overlay forks. A roughly 100 ms start for small instances is a target. Benchmark cold starts, cache persistence, and DuckDB writes against Basin Catalog before committing.</li>
-      <li><strong>Jobs and maintained sources.</strong> Start with D1, PostgreSQL, MySQL, and Stripe. Give each connector an owner for upstream changes. Expose retries, backfills, freshness, and run history through one job resource.</li>
-      <li><strong>Managed DuckLake.</strong> Test a durable catalog host and measure small-write inlining against Iceberg. Full catalog branches need named references and atomic commits across tables.</li>
-      <li><strong>Distributed DuckDB.</strong> Keep Basin SQL available for large scans. Evaluate DuckDB Scales when its public release and license permit testing. Measure the cost of exchanging intermediate results through R2.</li>
+      <li><strong>Measure and bind.</strong> Let a Worker query existing Basin tables through a binding. Measure the native-versus-WebAssembly gap on the worked case, and find out how the runtime accounts for SQLite's memory.</li>
+      <li><strong>DuckDB for every agent.</strong> Native DuckDB beside SQLite in Durable Objects, or in a sidecar, for an agent's own analyses. Overlay forks of shared tables, exposed through the Agents SDK and MCP.</li>
+      <li><strong>Fan-out over R2.</strong> A thousand Containers, each running DuckDB on one bucket and writing into a fork. Needs larger instance shapes, fast start, and measured R2 throughput into one container.</li>
+      <li><strong>Applications and jobs on the same engine.</strong> Tenant-scoped queries for customer-facing dashboards; jobs and maintained sources that keep tables current.</li>
+      <li><strong>Catalog branches and scale-out.</strong> Managed DuckLake with branches that change existing tables, and distributed execution when DuckDB Scales' release and licence allow testing.</li>
     </ol>
-    <div>
-      <p class="text"><strong>Pricing.</strong> Meter interactive and batch instances by size and active seconds, distributed queries by bytes scanned, and managed sources by rows or bytes delivered. An idle tenant would pay for storage alone.</p>
-      <p class="text"><strong>Success criteria.</strong> A proposed first milestone is a multi-source join from a deployed Worker in under ten minutes. Also measure warm dashboard latency, missed freshness targets, and usage from applications outside Workers.</p>
-    </div>
+    <p class="text"><strong>Success criteria.</strong> An agent forks a dataset on R2, runs ten strategies in parallel, and promotes one, with no machines to manage. The 10 TB case finishes in minutes at a cost close to the extrapolation above.</p>
     <a href="https://github.com/willium/cf-analytics#risks-and-open-questions">Risks and open questions</a>
   </section>
   <section id="prototype" class="sec local-run">
@@ -672,6 +753,10 @@
       <pre class="code-block"><code>pnpm install --frozen-lockfile
 pnpm run setup
 pnpm demo</code></pre>
+      <p class="text">The cleaning benchmark needs only the DuckDB command-line tool.</p>
+      <pre class="code-block"><code>cd bench/card-cleaning
+duckdb &lt; generate.sql
+duckdb &lt; clean.sql</code></pre>
     </div>
   </section>
 
@@ -681,6 +766,7 @@ pnpm demo</code></pre>
   <div class="footer-inner">
     <a href="https://github.com/willium/cf-analytics#readme">README</a>
     <a href="https://github.com/willium/cf-analytics/blob/main/docs/why-cloudflare.md">The case</a>
+    <a href="https://github.com/willium/cf-analytics/tree/main/bench/card-cleaning">Benchmark</a>
     <a href="https://github.com/willium/cf-analytics#strategy">Strategy</a>
     <a href="https://github.com/willium/cf-analytics#forks-many-parallel-analyses">Forks</a>
     <a href="https://github.com/willium/cf-analytics#system-design">Design</a>
@@ -1015,78 +1101,6 @@ pnpm demo</code></pre>
   }, gForks);
 
   // =========================================================================
-  // CURRENT STATE: ONE TEAM ASSEMBLES FIVE SERVICES
-  // =========================================================================
-
-  const gGap = document.getElementById('current-diagram');
-
-  // The team's data: two sources in the application, one outside.
-  el('text', { class: 'col-lbl', x: 30, y: 46 }, gGap, 'Application on Workers');
-  mini(gGap, 30, 56, 180, 42, 'card', 'bolt', ORANGE, 'Application events', 'Written by Workers');
-  mini(gGap, 30, 108, 180, 42, 'card', 'db', BLUE, 'D1 database', 'Customers and plans', LINKS.d1);
-  el('text', { class: 'col-lbl', x: 30, y: 176 }, gGap, 'Outside Cloudflare');
-  mini(gGap, 30, 186, 180, 42, 'card', 'api', GREY, 'Billing provider', 'Invoices, behind an API');
-  el('path', { class: 'edge', d: 'M210,77 H230 M210,129 H230 M210,207 H230 M230,77 V207 M230,87 H258', 'marker-end': 'url(#a-slate)' }, gGap);
-
-  // The five services the team chooses and runs.
-  el('rect', { class: 'zone-external', x: 250, y: 38, width: 560, height: 190, rx: 9 }, gGap);
-  zoneLabel(gGap, 'external', 266, 27, 'Outside Cloudflare', 'five services to choose and run');
-
-  const PARTS = [
-    { n: 1, x: 262, y: 56,  t: 'Ingestion vendor',   s: 'Copies each source out',  tag: 'Basin Sources' },
-    { n: 2, x: 356, y: 150, t: 'Orchestrator',       s: 'Schedules syncs and SQL', tag: 'Basin Jobs' },
-    { n: 3, x: 450, y: 56,  t: 'Warehouse',          s: 'Joins a second copy',     tag: 'Basin Databases' },
-    { n: 4, x: 544, y: 150, t: 'Credentials system', s: 'Tokens and tenant rules', tag: 'Scoped binding' },
-    { n: 5, x: 638, y: 56,  t: 'Dashboard host',     s: 'Serves the charts',       tag: 'Worker with a binding' }
-  ];
-  for (const p of PARTS) {
-    const c = box(gGap, p.x, p.y, 160, 62, 'card');
-    const t = el('text', { class: 't-h', x: 10, y: 19 }, c);
-    el('tspan', { style: 'fill:var(--ink-3);font-weight:500' }, t, String(p.n));
-    el('tspan', { dx: 6 }, t, p.t);
-    el('text', { class: 't-s', x: 10, y: 34 }, c, p.s);
-    badge(c, p.tag, 10, 41, '#FFF6EE', '#F5CBA3', '#C44D00');
-  }
-  // The data path runs along the top row. The lower row schedules it and issues its tokens.
-  for (const x of [422, 610]) el('path', { class: 'edge', d: `M${x},87 H${x + 24}`, 'marker-end': 'url(#a-slate)' }, gGap);
-  for (const x of [389, 483, 577, 671]) el('path', { class: 'edge-poll', d: `M${x},150 V122`, 'marker-end': 'url(#a-slate)' }, gGap);
-
-  el('path', { class: 'edge', d: 'M798,87 H846', 'marker-end': 'url(#a-slate)' }, gGap);
-  el('text', { class: 'col-lbl', x: 850, y: 46 }, gGap, 'The question');
-  const question = box(gGap, 850, 56, 184, 62, 'card');
-  el('text', { class: 't-h', x: 12, y: 21 }, question, 'One question');
-  el('text', { class: 't-s', x: 12, y: 37 }, question, 'Revenue per active customer,');
-  el('text', { class: 't-s', x: 12, y: 51 }, question, 'by plan');
-  el('text', { class: 't-s', x: 850, y: 142 }, gGap, 'It needs all three sources');
-  el('text', { class: 't-s', x: 850, y: 157 }, gGap, 'and five services to join them.');
-
-  // What Cloudflare has today, and where each product stops.
-  el('rect', { class: 'zone-cf', x: 24, y: 262, width: 1016, height: 154, rx: 9 }, gGap);
-  zoneLabel(gGap, 'cf', 40, 251, 'Cloudflare today', 'Basin stores and scans data', true);
-
-  const TODAY = [
-    { ic: 'bolt',  t: 'Analytics Engine', href: LINKS.ae,        s: 'Metrics from a Worker',
-      stops: ['One table per query. No JOIN.', 'Sampled. Three months kept.'], tag: 'Delivery to Basin tables' },
-    { ic: 'queue', t: 'Basin Pipelines',  href: LINKS.pipelines, s: 'Events into tables on R2',
-      stops: ['Takes pushed events only.', 'No database or SaaS sources.'], tag: 'Basin Sources' },
-    { ic: 'cube',  t: 'Basin Catalog',    href: LINKS.catalog,   s: 'Iceberg tables on R2',
-      stops: ['It brings no engine.', 'The customer runs one.'], tag: 'Basin Databases' },
-    { ic: 'term',  t: 'Basin SQL',        href: LINKS.sql,       s: 'Distributed SQL scans',
-      stops: ['Read-only. No Worker binding.', 'Heavy joins may time out.'], tag: 'Query binding' },
-    { ic: 'db',    t: 'R2',                                      s: 'Object storage',
-      stops: ['Storage only.', 'It holds the table files.'], tag: 'Managed DuckLake tables' }
-  ];
-  TODAY.forEach((p, i) => {
-    const c = box(gGap, 36 + i * 201, 284, 188, 118, 'card-cf');
-    icon(c, p.ic, 11, 12, ORANGE.bg, ORANGE.col);
-    heading(c, 43, 24, p.t, p.href);
-    el('text', { class: 't-s', x: 43, y: 39 }, c, p.s);
-    el('path', { d: 'M12,52 H176', stroke: '#F3D8BE', 'stroke-width': 1 }, c);
-    p.stops.forEach((line, j) => el('text', { class: 't-m', x: 12, y: 69 + j * 15, style: 'fill:#991B1B' }, c, line));
-    badge(c, p.tag, 12, 92, '#FFF6EE', '#F5CBA3', '#C44D00');
-  });
-
-  // =========================================================================
   // SIZES THAT DEPEND ON THE LOADED FONTS
   // =========================================================================
 
@@ -1246,12 +1260,31 @@ pnpm demo</code></pre>
   window.addEventListener('hashchange', openLinkedExample);
   openLinkedExample();
 
-  const currentState = document.getElementById('current-state');
-  currentState.addEventListener('toggle', fitToFonts);
-  if (location.hash === '#current-state' || (qView === 'today' && !location.hash)) {
-    currentState.open = true;
-    currentState.scrollIntoView();
+
+  // The worked case: measured seconds per GB of Parquet, extrapolated linearly.
+  const RATE = { a: 3.52, b: 4.97 };            // bench/card-cleaning, mean of three runs
+  const PER_SECOND = 4 * 0.000020 + 12 * 0.0000025;  // 4 vCPU and 12 GiB at Containers list prices
+  const DISK_GB = 20, ACCOUNT_VCPU = 15000;
+  const calcEls = ['strategy', 'size', 'buckets'].map(k => document.getElementById('calc-' + k));
+  const duration = sec => sec < 90 ? Math.round(sec) + ' s' : sec < 5400 ? Math.round(sec / 60) + ' min' : (sec / 3600).toFixed(1) + ' h';
+  function updateCalc() {
+    const [strategy, size, buckets] = calcEls.map(e => e.value);
+    const gb = Number(size) * 1000, n = Number(buckets);
+    const total = gb * RATE[strategy];
+    const perBucket = gb / n;
+    document.getElementById('calc-wall').textContent = duration(total / n);
+    document.getElementById('calc-box').textContent = duration(total);
+    document.getElementById('calc-cost').textContent = '$' + (total * PER_SECOND).toFixed(2);
+    document.getElementById('calc-bucket').textContent = perBucket >= 100 ? Math.round(perBucket).toLocaleString() + ' GB' : perBucket.toFixed(1) + ' GB';
+    document.getElementById('calc-concurrent').textContent = Math.floor(ACCOUNT_VCPU / (4 * n)).toLocaleString();
+    const note = document.getElementById('calc-note');
+    note.className = perBucket > DISK_GB ? 'calc-note calc-warn' : 'calc-note';
+    note.textContent = perBucket > DISK_GB
+      ? 'Each container would hold more data than its 20 GB disk. DuckDB can stream a scan, but deduplication may need to spill, and the benchmark did not test that.'
+      : 'Linear extrapolation from the measurement above. Start-up, reading from R2, and writing results are not included.';
   }
+  calcEls.forEach(e => e.addEventListener('change', updateCalc));
+  updateCalc();
   const result = document.getElementById('fork-result');
   document.getElementById('threshold').addEventListener('change', event => {
     const first = Number(event.target.value) / 10;

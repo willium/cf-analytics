@@ -44,7 +44,7 @@ pnpm demo
 
 Run a single example with `pnpm --filter <example-name> demo`, using `agent-forks-example`, `customer-dashboard-example`, or `billing-sync-example`. Run `pnpm test` to verify snapshots, promotion, expiry, restarts, and scheduling. Run `pnpm typecheck` to check the client, engine, and example code.
 
-To start a persistent local server, set `ANALYTICS_TOKEN` to a development secret and run `pnpm --filter cf-analytics serve`. The server listens on `[http://127.0.0.1:8788](http://127.0.0.1:8788)`. Set `DATA_DIR` to an absolute path to control where the server stores files. The Worker client requires `ANALYTICS_URL` and `ANALYTICS_TOKEN`, which grant full engine access. The examples use trusted SQL and fixture data.
+To start a persistent local server, set `ANALYTICS_TOKEN` to a development secret and run `pnpm --filter cf-analytics serve`. The server listens on `http://127.0.0.1:8788`. Set `DATA_DIR` to an absolute path to control where the server stores files. The Worker client requires `ANALYTICS_URL` and `ANALYTICS_TOKEN`, which grant full engine access. The examples use trusted SQL and fixture data.
 
 The walkthrough demonstrates the proposed managed service. The prototype simplifies several parts: it runs all queries in one process, stores files on local disk, measures budgets in elapsed statement seconds, and uses an in-memory billing fixture. Views and a SQL guard enforce row policies. Production tenant isolation, per-fork compute, R2 integration, managed scheduling, and a native Worker binding remain design work.
 
@@ -526,6 +526,17 @@ These proposed targets require validation during rollout:
 ## What is and is not verified
 
 Nothing in this proposal has been built or benchmarked in production.
+
+**Verified by the local prototype** (DuckDB 2.0.1 and DuckLake, in one Node process; `pnpm test` and `pnpm demo`):
+
+* Sibling forks pinned to one catalog snapshot keep reading it after the parent changes, and write same-named tables without colliding.
+* Promotion is rejected when a table the fork read has changed. `onStale: "rerun"` re-executes the fork's recorded statements on the new base. Promotion is rejected as a conflict when the promoted table changed on the parent.
+* Fork state and pinned data survive an engine restart. Expiry closes a fork and its children.
+* Row policies applied on both sides of a join give two tenants different results from the same SQL.
+* A promotion publishes several tables in one catalog snapshot. Expiry deletes the files only the fork wrote and leaves shared tables readable.
+* A job whose check fails publishes nothing and keeps its cursor. The corrected retry resumes from that cursor. Two scheduler deliveries for one slot start one run.
+
+**Not verified by the prototype:** the Worker example runs under Node and has not run in Workers; nothing runs in a Container or reads R2; all forks share one process, so there is no per-fork compute; budgets count elapsed statement seconds; tenant isolation relies on views and a SQL guard, not engine-level security.
 
 **Verified from vendor documentation on 2026-12-05:**
 

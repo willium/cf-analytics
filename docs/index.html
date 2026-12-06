@@ -322,11 +322,12 @@
   </section>
 
   <section id="shape-mismatch" class="sec">
-    <h2 class="sec-title">2. The shape mismatch: warehouses vs. Cloudflare</h2>
-    <p class="text">Agents need isolated analytical compute that starts fast, runs for seconds, and scales to zero.</p>
+    <h2 class="sec-title">2. Three people can start 300 agents</h2>
+    <p class="text">Three analysts working by hand might each run a query, read the result, then decide what to ask next. If each delegates 100 investigations to agents, the same team can have 300 analyses in flight at once. Some agents will be querying while others wait for a model or a tool.</p>
+    <p class="text">The proposal gives each active agent its own DuckDB instance over the same R2 snapshot. A slow join can occupy one instance while the others finish and release theirs. If a parent needs every answer, it still waits for the slowest agent. Starting each instance quickly matters too, especially when the query itself takes only seconds.</p>
     <figure class="figure">
       <div class="svg-wrap">
-        <svg id="shape-diagram" viewBox="12 0 1040 240" role="group" aria-label="Comparison between an always-on warehouse cluster and many ephemeral DuckDB instances next to R2"></svg>
+        <svg id="shape-diagram" viewBox="12 0 1040 240" role="group" aria-label="Illustrative comparison: three analysts share a warehouse. The same three people can launch 300 agents with independent DuckDB instances that finish at different times and read one R2 snapshot."></svg>
       </div>
     </figure>
   </section>
@@ -594,38 +595,26 @@ duckdb &lt; clean.sql</code></pre>
   const shapeSvg = document.getElementById('shape-diagram');
   addMarkers(shapeSvg);
 
-  // Left: Warehouse
+  // Compare the same team working directly and delegating in parallel.
   el('rect', { class: 'zone-slate', x: 18, y: 16, width: 486, height: 208, rx: 9 }, shapeSvg);
-  el('rect', { class: 'zpill-slate', x: 32, y: 6, width: 174, height: 22, rx: 4 }, shapeSvg);
-  el('text', { class: 'ztxt-slate', x: 44, y: 20.5 }, shapeSvg, 'Traditional Warehouse');
+  el('rect', { class: 'zpill-slate', x: 32, y: 6, width: 156, height: 22, rx: 4 }, shapeSvg);
+  el('text', { class: 'ztxt-slate', x: 44, y: 20.5 }, shapeSvg, 'Analyst-led queries');
 
-  card(shapeSvg, 36, 44, 150, 48, '3 Human Analysts', 'Few long-lived queries');
-  card(shapeSvg, 236, 44, 248, 112, '1 Large Shared Cluster', 'Always-on · billed while idle', 'card');
-  el('text', { class: 't-s', x: 250, y: 112 }, shapeSvg, '• Heavy compute stays warm');
-  el('text', { class: 't-s', x: 250, y: 130 }, shapeSvg, '• Shared state across users');
-  el('text', { class: 't-s', x: 250, y: 148 }, shapeSvg, '• Manual branch cleanup');
-  el('path', { class: 'edge', d: 'M186,68 H232', 'marker-end': 'url(#shape-diagram-slate)' }, shapeSvg);
-  el('text', { class: 't-s', x: 36, y: 196 }, shapeSvg, 'Built for steady BI teams, not 500 throwaway agent runs.');
+  card(shapeSvg, 36, 56, 146, 60, '3 analysts', 'One query each');
+  card(shapeSvg, 228, 56, 254, 60, 'Shared warehouse', '3 queries in flight in this example');
+  el('path', { class: 'edge', d: 'M182,86 H224', 'marker-end': 'url(#shape-diagram-slate)' }, shapeSvg);
+  el('text', { class: 't-s', x: 36, y: 170 }, shapeSvg, 'Each analyst reads a result before choosing the next query.');
 
-  // Right: Cloudflare
   el('rect', { class: 'zone-cf', x: 536, y: 16, width: 500, height: 208, rx: 9 }, shapeSvg);
-  el('rect', { class: 'zpill-cf', x: 550, y: 6, width: 202, height: 22, rx: 4 }, shapeSvg);
-  el('text', { class: 'ztxt-cf', x: 562, y: 20.5 }, shapeSvg, 'Cloudflare Native DuckDB');
+  el('rect', { class: 'zpill-cf', x: 550, y: 6, width: 190, height: 22, rx: 4 }, shapeSvg);
+  el('text', { class: 'ztxt-cf', x: 562, y: 20.5 }, shapeSvg, 'Proposed per-agent compute');
+  el('text', { class: 't-h', x: 554, y: 50 }, shapeSvg, '3 people × 100 agents = 300 investigations');
+  el('text', { class: 't-s', x: 554, y: 69 }, shapeSvg, 'Each agent gets its own DuckDB instance. All read one R2 snapshot.');
 
-  // Grid of small ephemeral units
-  for (let i = 0; i < 6; i++) {
-    const col = i % 3, row = Math.floor(i / 3);
-    const x = 554 + col * 102, y = 44 + row * 56;
-    const g = el('g', { transform: `translate(${x} ${y})` }, shapeSvg);
-    el('rect', { class: 'card-prop', width: 92, height: 46, rx: 6 }, g);
-    el('text', { class: 't-cf', x: 10, y: 19 }, g, `Agent #${i + 1}`);
-    el('text', { class: 't-s', x: 10, y: 35 }, g, 'DuckDB · 4s');
-  }
-  card(shapeSvg, 872, 44, 146, 102, 'R2 Storage', 'Shared Parquet', 'card-cf');
-  el('text', { class: 't-s', x: 886, y: 112 }, shapeSvg, 'Zero egress');
-  el('text', { class: 't-s', x: 886, y: 128 }, shapeSvg, 'Storage billed at rest');
-  el('path', { class: 'edge-fork', d: 'M850,95 H868', 'marker-end': 'url(#shape-diagram-cf)' }, shapeSvg);
-  el('text', { class: 't-s', x: 554, y: 196 }, shapeSvg, 'Millions of isolated units wake up next to R2 and scale to zero.');
+  card(shapeSvg, 554, 88, 146, 58, 'Agent 1', 'Done · instance released', 'card-green');
+  card(shapeSvg, 710, 88, 146, 58, 'Agent 2', 'Waiting for a tool', 'card-muted');
+  card(shapeSvg, 866, 88, 150, 58, 'Agent 300', 'Running a slow join', 'card-prop');
+  el('text', { class: 't-s', x: 554, y: 170 }, shapeSvg, 'Three agents shown at the same instant.');
 
   // ---- Visual 3: Try 8, Keep 1 ----
   const forkSvg = document.getElementById('fork-diagram');

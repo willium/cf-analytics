@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudflare for data work</title>
-<meta name="description" content="Native DuckDB next to R2 with disposable zero-copy forks for AI agents, and where it fits against warehouses, data lakes, local DuckDB, and MotherDuck.">
+<meta name="description" content="Native DuckDB next to R2 with disposable zero-copy forks for AI agents, and how it compares to warehouses, data lakes, local DuckDB, and MotherDuck.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.5 22H9.2a5.2 5.2 0 0 1-.8-10.3A7 7 0 0 1 21.8 10a4.8 4.8 0 0 1 1.7 12Z' fill='%23F6821F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -238,19 +238,19 @@
 
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Give every Cloudflare agent native DuckDB over R2, paired with disposable zero-copy forks so agents can run parallel analyses against the same dataset.</p>
+    <p class="text">Add native DuckDB next to R2 so every Cloudflare agent gets its own analytical engine and disposable zero-copy forks.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <p class="text">A team of analysts can share a warehouse. Give each analyst a hundred agents and the same team can generate hundreds of queries at once. Warehouses and Spark clusters were built for a few large jobs, and they take a platform to set up. The data has already moved to open tables in object storage, where a single-node engine such as DuckDB can read it directly.</p>
-    <p class="text">Cloudflare already gives agents isolated compute, transactional storage, and R2. We propose giving each agent an analytical engine that starts when it has a query and releases compute when it finishes, added with one binding.</p>
+    <p class="text">A human team can share a warehouse. Give each analyst a hundred agents, and that same team triggers hundreds of queries at once. Traditional warehouses and Spark clusters optimize for a few large jobs and require upfront platform setup.</p>
+    <p class="text">Cloudflare already provides isolated compute, transactional storage, and R2. Adding an ephemeral analytical engine lets each agent start compute on demand, query open tables directly, and release resources immediately.</p>
   </section>
 
   <section id="opportunity" class="sec">
     <h2 class="sec-title">1. The opportunity: analytical work is leaving the warehouse</h2>
-    <p class="text">A warehouse such as Snowflake keeps storage, compute, and the catalog in one product. Lakehouses opened the storage. Tables became Parquet files with an Iceberg or Delta catalog in a bucket, and Snowflake and Databricks now read those tables too. The engines stayed heavy: Spark and warehouse clusters are sized for petabyte jobs, while <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical work fits on one machine</a>.</p>
-    <p class="text">DuckDB runs that work in a single process, and in December 2026 <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">AWS previewed Athena running on it</a>. Once the tables are open and the engine is small, what is left to build is where the engine runs and how little you set up to use it.</p>
+    <p class="text">Warehouses such as Snowflake bundle storage, compute, and the catalog into one product. Lakehouses opened the storage layer using Parquet files and Iceberg or Delta catalogs, yet kept heavy cluster engines built for petabyte jobs. In practice, <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical workloads fit on one machine</a>.</p>
+    <p class="text">DuckDB runs those workloads in a single process. In December 2026, <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">AWS previewed Athena on DuckDB</a>. With open tables and a lightweight engine in place, the remaining problem is hosting the engine with minimal setup.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="shift-diagram" viewBox="12 0 1040 268" role="group" aria-label="Three generations: a warehouse bundles storage and compute, a lakehouse opens storage but keeps cluster engines, and an engine per task runs many small DuckDB engines over the same open tables"></svg>
@@ -260,7 +260,7 @@
 
   <section id="shape-mismatch" class="sec">
     <h2 class="sec-title">2. How five analysts become 500 concurrent agents</h2>
-    <p class="text">Five analysts might each run a query, read the result, and then decide what to ask next. If each delegates 100 investigations, the same team can have 500 in flight. In the proposed design, each agent gets its own DuckDB instance and a private fork of the same R2 snapshot. One agent can finish in seconds and release its compute while another waits for a tool or works through a large join. A parent that needs every result still waits for the slowest agent.</p>
+    <p class="text">Five analysts run queries sequentially. Delegate 100 investigations per analyst, and 500 queries run in parallel. Under this design, each agent gets a dedicated DuckDB instance and a private fork of the same R2 snapshot. Fast queries finish and release compute in seconds while slower joins keep running.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="shape-diagram" viewBox="12 0 1040 256" role="group" aria-label="Five analysts share one warehouse. The same team can launch 500 agents, each with its own DuckDB instance and completion time."></svg>
@@ -270,7 +270,7 @@
 
   <section id="the-wall" class="sec">
     <h2 class="sec-title">3. The wall: what an agent on Cloudflare can use today</h2>
-    <p class="text">Consider an agent that needs to scan and join 10 GB of Parquet in R2. SQLite is a poor fit for a large scan, a Worker has limited memory for a join, and an external warehouse adds a separate service to provision and authorize.</p>
+    <p class="text">An agent needs to scan and join 10 GB of Parquet in R2. Each current option falls short.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="wall-diagram" viewBox="12 0 1040 248" role="group" aria-label="An agent querying 10 GB in R2 hits limits in SQLite, DuckDB-Wasm, and external warehouses"></svg>
@@ -279,8 +279,8 @@
   </section>
 
   <section id="options" class="sec">
-    <h2 class="sec-title">4. Four ways to run the query somewhere else</h2>
-    <p class="text">Outside Cloudflare, the agent has four kinds of option. A big warehouse and a big data lake both assume a few shared clusters and a platform set up in advance. Local DuckDB is the right engine, but it stops at one machine. MotherDuck comes closest because it hosts one DuckDB instance per user or agent. It is a separate service running in AWS and Azure regions, so the agent, its data, and its credentials sit with different vendors.</p>
+    <h2 class="sec-title">4. Four ways to run the query elsewhere</h2>
+    <p class="text">Outside Cloudflare, teams choose between four models. Each trades off setup complexity, multi-agent isolation, or vendor boundaries.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="options-diagram" viewBox="12 0 1040 306" role="group" aria-label="Four options compared: a big warehouse, a big data lake, local DuckDB, and MotherDuck, each showing who queries, which engine runs, where the data lives, and the trade-off for agents"></svg>
@@ -290,8 +290,7 @@
 
   <section id="comparison" class="sec">
     <h2 class="sec-title">5. Where this fits</h2>
-    <p class="text">Warehouses and lakes are built for one large job on a few shared clusters. Agents produce many small jobs, and each one wants its own engine. Local DuckDB serves one of those jobs at a time. MotherDuck and this proposal serve many.</p>
-    <p class="text">The proposal would differ from MotherDuck in three ways. The engine would run on the platform where the agent already runs, next to R2. Every agent connection would open as a fork with an expiry and a spend cap. A query that outgrows one engine could fan out across containers over the same tables.</p>
+    <p class="text">MotherDuck comes closest to this model by hosting isolated DuckDB instances. This proposal differs in three ways: compute runs next to R2 on the agent's own platform, every connection opens as a bounded fork, and large queries can fan out across containers.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="map-diagram" viewBox="12 0 1040 372" role="group" aria-label="A map with data size per query on the horizontal axis and number of isolated engines on the vertical axis. Warehouses and lakes sit at large data and few clusters. Local DuckDB sits at small data and one engine. MotherDuck and the Cloudflare proposal sit at small data and thousands of engines, with Cloudflare fan-out reaching 10 TB."></svg>
@@ -310,39 +309,39 @@
         <tbody>
           <tr>
             <td><a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Snowflake</a></td>
-            <td>Virtual warehouses query Snowflake tables and Iceberg tables.</td>
+            <td>Virtual warehouses over Snowflake and Iceberg tables.</td>
             <td>Mature SQL, governance, and high-concurrency BI.</td>
-            <td>Warehouses can auto-suspend. Giving each agent a warehouse and a writable clone means managing two lifecycles per run.</td>
+            <td>Giving each agent its own warehouse and writable clone requires managing two lifecycles per run.</td>
           </tr>
           <tr>
             <td><a href="https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types">Databricks</a></td>
             <td>Classic and serverless compute over Delta Lake or Iceberg.</td>
-            <td>Scales to petabyte ETL, ML pipelines, and heavy Python jobs.</td>
-            <td>Serverless SQL handles compute scaling. The application still decides which tables an agent can change and when to discard its work.</td>
+            <td>Petabyte ETL, ML pipelines, and heavy Python jobs.</td>
+            <td>Serverless SQL scales compute, but the application must still manage table isolation and cleanup.</td>
           </tr>
           <tr>
             <td><a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">Amazon Athena (DuckDB preview)</a></td>
             <td>Serverless distributed DuckDB (Scales) over S3.</td>
-            <td>Pay-per-scan SQL without provisioning a cluster.</td>
-            <td>Execution is query-scoped. An agent that makes several edits needs a private workspace that survives between queries.</td>
+            <td>Pay-per-scan SQL with no clusters to provision.</td>
+            <td>Execution is query-scoped. Multi-step agent edits need a private workspace that persists between queries.</td>
           </tr>
           <tr>
             <td><a href="https://duckdb.org/">Local DuckDB</a></td>
-            <td>DuckDB inside the agent's own process, in a sandbox or on a laptop.</td>
-            <td>The engine agents already choose. No service to provision.</td>
-            <td>Limited to one machine. Bucket credentials sit in the sandbox, and the application has to share tables, enforce limits, and review results itself.</td>
+            <td>Embedded DuckDB inside a sandbox or laptop process.</td>
+            <td>Zero provisioning. Fast local execution.</td>
+            <td>Limited to one machine. Bucket keys sit in the sandbox, and the app must build sharing and spend limits.</td>
           </tr>
           <tr>
             <td><a href="https://motherduck.com/docs/about-motherduck/cloud-regions/">MotherDuck</a></td>
-            <td>Isolated DuckDB instances hosted in AWS and Azure regions, with access to S3 and R2.</td>
+            <td>Isolated DuckDB instances in AWS and Azure regions reading S3 and R2.</td>
             <td>Per-user isolation, managed DuckLake, and an MCP server.</td>
-            <td>Zero-copy database clones give agents private copies. The application handles expiry and promotion back to the parent.</td>
+            <td>Separate vendor and credentials. Zero-copy clones require application logic for expiry and promotion.</td>
           </tr>
           <tr class="highlight">
-            <td>Cloudflare (Proposed)</td>
+            <td>Cloudflare (proposed)</td>
             <td>Native DuckDB beside SQLite (small) and in Containers (fan-out) next to R2.</td>
-            <td><span class="pro">Agent-native primitives.</span> Scoped bindings, disposable zero-copy forks with TTLs and spend caps, and stateless R2 fan-out.</td>
-            <td>Requires sub-second Container startup and larger memory shapes (32 GiB+) for heavy interactive workloads.</td>
+            <td><span class="pro">Agent-native primitives.</span> Scoped bindings, disposable forks with TTLs and spend caps, and stateless R2 fan-out.</td>
+            <td>Requires sub-second Container startup and 32 GiB+ memory shapes for heavy interactive queries.</td>
           </tr>
         </tbody>
       </table>
@@ -351,13 +350,13 @@
 
   <section id="setup" class="sec">
     <h2 class="sec-title">6. One binding instead of a platform</h2>
-    <p class="text">AWS can do all of this as a kit of services to assemble. Snowflake and Databricks ask for an account, sized compute, roles, and loaded or linked data before the first query. Vercel made deployment a <code>git push</code> by owning the path from code to production. Cloudflare owns the same path for data work: the Worker has already authenticated the request, R2 holds the tables, and the binding carries the permission.</p>
-    <p class="text">An agent would have nothing to set up. Its connection would open as a fork with a time limit and a spend cap already attached.</p>
+    <p class="text">External data platforms require accounts, roles, keys, and sized compute before the first query. On Cloudflare, the Worker already authenticates the request, R2 holds the tables, and a single binding carries the permissions. An agent connects immediately with a fork, TTL, and spend cap attached.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="setup-diagram" viewBox="12 0 1040 236" role="group" aria-label="Typical setup before a first query from application code: six steps on Athena, six on Snowflake, three on MotherDuck, and two in the Cloudflare proposal"></svg>
       </div>
     </figure>
+    <p class="note">Typical steps before application code can run its first query. Exact steps vary by account.</p>
     <div class="split even">
       <div>
         <p class="cap">wrangler.jsonc (proposed)</p>
@@ -380,7 +379,7 @@
 
   <section id="why-now" class="sec">
     <h2 class="sec-title">7. Why now: the open pieces exist</h2>
-    <p class="text">Until this year DuckDB was mostly an embedded library. Four 2026 releases turned it into something a cloud can host. DuckLake put the catalog in a SQL database, Quack gave DuckDB a client-server protocol, Scales distributes one query across workers, and Athena began running on the engine in preview. Cloudflare already has the storage, an Iceberg catalog, and the containers. What is missing is a native engine an agent can reach and the fork behavior on top of it.</p>
+    <p class="text">Four 2026 releases turned DuckDB from an embedded library into a cloud-hostable engine: DuckLake, Quack, Scales, and Athena's DuckDB preview. Cloudflare already provides R2, an Iceberg catalog, and Containers. Only the native engine and fork layer remain.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="stack-diagram" viewBox="12 0 1040 332" role="group" aria-label="Five layers, access, engine, scale-out, catalog, and storage, each showing the open technology, what Cloudflare has today, and what is proposed"></svg>
@@ -390,7 +389,7 @@
 
   <section id="protocol-scale" class="sec">
     <h2 class="sec-title" id="architecture">8. Architecture: Quack-style access and Scales-style fan-out</h2>
-    <p class="text">For interactive queries, a Quack-style connection would let a Worker or notebook send SQL over HTTPS to one native DuckDB instance. When a single query outgrows that instance, a Scales-style coordinator could split the plan across containers and pass intermediate results through R2. This second path depends on the Scales release, its license, and validation on R2.</p>
+    <p class="text">Interactive queries use a Quack-style HTTPS connection from a Worker or notebook to one native DuckDB instance. Larger queries use a Scales-style coordinator to split plans across Containers and exchange intermediate files through R2. The distributed path depends on Scales' public release, license, and R2 benchmarks.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="arch-diagram" viewBox="12 0 1040 236" role="group" aria-label="Quack-like HTTP access to single-node native DuckDB and Scales-like stateless fan-out exchanging intermediate results through R2"></svg>
@@ -400,12 +399,12 @@
 
   <section id="table-formats" class="sec">
     <h2 class="sec-title">9. Catalogs and table formats: Iceberg, Nessie, and DuckLake</h2>
-    <p class="text">An agent needs to know which files belong to its snapshot and where its writes go. Iceberg and DuckLake describe tables over files such as Parquet in R2. Nessie is a versioned catalog that can branch a group of Iceberg tables together.</p>
+    <p class="text">Iceberg and DuckLake map table snapshots to Parquet files in R2. Nessie adds catalog-wide branching on top of Iceberg.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>
           <tr>
-            <th>Format / Catalog</th>
+            <th>Format / catalog</th>
             <th>Where metadata lives</th>
             <th>Strengths</th>
             <th>Fit on Cloudflare</th>
@@ -416,19 +415,19 @@
             <td><a href="https://developers.cloudflare.com/basin-catalog/">Iceberg (Basin Catalog)</a></td>
             <td>JSON and manifest files in R2 next to Parquet.</td>
             <td>Open standard readable by Spark, Trino, Snowflake, and DuckDB. Already GA on Cloudflare.</td>
-            <td><strong>Starting layer.</strong> Best for ecosystem compatibility, though frequent small writes create tiny files that require compaction.</td>
+            <td><strong>Starting layer.</strong> Maximizes compatibility, though frequent small writes create tiny files that need compaction.</td>
           </tr>
           <tr>
             <td><a href="https://projectnessie.org/guides/about/">Project Nessie</a></td>
             <td>Versioned catalog service on top of Iceberg.</td>
             <td>Git-style whole-catalog branches and multi-table commits.</td>
-            <td><strong>Branching reference.</strong> A short-lived Nessie branch can isolate a job across several tables. The proposed agent API adds expiry, spend limits, and a decision about which results to promote.</td>
+            <td><strong>Branching reference.</strong> Proves multi-table isolation, while the proposed agent API adds automatic expiry and spend caps.</td>
           </tr>
           <tr class="highlight">
             <td><a href="https://ducklake.select/">DuckLake</a></td>
             <td>Rows in an ACID SQL database (Postgres, SQLite, or DuckDB).</td>
-            <td>Multi-table ACID commits. Small writes can stay in the catalog until enough rows accumulate for a Parquet file.</td>
-            <td><strong>Target format for agents.</strong> The engine can look up a snapshot in SQL. The prototype implements private overlays while native branching remains on the DuckLake roadmap.</td>
+            <td>Multi-table ACID commits. Inlines small writes in the catalog until enough rows accumulate for Parquet.</td>
+            <td><strong>Target format for agents.</strong> Replaces object-storage metadata walks with SQL lookups. Native branching is on the 2.0 roadmap.</td>
           </tr>
         </tbody>
       </table>
@@ -437,7 +436,7 @@
 
   <section id="forks" class="sec">
     <h2 class="sec-title">10. From code to fan-out</h2>
-    <p class="text">The agent writes ordinary <code>Promise.all</code> code. Each numbered step in the code matches the same number in the diagram. Eight forks read one pinned snapshot. Each query runs in its own engine and finishes on its own schedule, and the parent reads eight summaries. One result is published in a single commit and the other seven expire.</p>
+    <p class="text">Agents fan out with standard <code>Promise.all</code> calls. Each numbered step in the code maps directly to the diagram.</p>
     <div class="split">
       <pre class="code-block"><code><span class="cm">// <span class="st">1</span> Pin one snapshot of every table.</span>
 <span class="kw">const</span> base = db.<span class="fn">scope</span>({ agent: run.id });
@@ -465,19 +464,19 @@
   forks.<span class="fn">map</span>((fork) =&gt; fork.<span class="fn">diff</span>())
 );
 
-<span class="cm">// <span class="st">5</span> Ask to publish one. The owner approves.</span>
+<span class="cm">// <span class="st">5</span> Request promotion for the winner.</span>
 <span class="kw">await</span> forks[<span class="num">3</span>].<span class="fn">requestPromote</span>({
   tables: [<span class="str">"retention_by_cohort"</span>]
 });
 
-<span class="cm">// <span class="st">6</span> The other seven expire at their TTL.</span></code></pre>
+<span class="cm">// <span class="st">6</span> Unselected forks expire at their TTL.</span></code></pre>
       <figure class="figure">
         <div class="svg-wrap narrow">
           <svg id="fanout-diagram" viewBox="0 0 580 352" role="group" aria-label="One pinned snapshot fans out to eight forks. Each fork runs its query in its own DuckDB engine for a different length of time. The parent compares eight summaries, promotes fork h4 in one commit, and the other seven forks expire."></svg>
         </div>
       </figure>
     </div>
-    <p class="note" id="prototype">The fork calls run today in the <a href="https://github.com/willium/cf-analytics#run-the-prototype">local prototype</a>, where all forks share one DuckDB process. Per-fork compute and the Worker binding remain proposals.</p>
+    <p class="note" id="prototype">These fork calls run today in the <a href="https://github.com/willium/cf-analytics#run-the-prototype">local prototype</a> using a single DuckDB process. Per-fork compute and the Worker binding remain proposals.</p>
   </section>
 </main>
 
@@ -522,116 +521,20 @@
     return g;
   }
 
+  // A dashed region with a label pill; pills are sized from the rendered label.
+  const pills = [];
   function zone(svg, x, y, w, h, kind, label) {
     el('rect', { class: 'zone-' + kind, x, y, width: w, height: h, rx: 9 }, svg);
-    el('rect', { class: 'zpill-' + kind, x: x + 14, y: y - 10, width: Math.round(label.length * 6.3) + 24, height: 22, rx: 4 }, svg);
-    el('text', { class: 'ztxt-' + kind, x: x + 26, y: y + 4.5 }, svg, label);
+    const pill = el('rect', { class: 'zpill-' + kind, x: x + 14, y: y - 10, width: 0, height: 22, rx: 4 }, svg);
+    pills.push([pill, el('text', { class: 'ztxt-' + kind, x: x + 26, y: y + 4.5 }, svg, label)]);
+  }
+  function fitPills() {
+    for (const [pill, text] of pills) pill.setAttribute('width', Math.ceil(text.getComputedTextLength()) + 24);
   }
 
   function lines(svg, x, y, rows, cls = 't-s', gap = 16) {
     rows.forEach((row, i) => el('text', { class: cls, x, y: y + i * gap }, svg, row));
   }
-
-  // ---- Visual: The wall ----
-  const wallSvg = document.getElementById('wall-diagram');
-  addMarkers(wallSvg);
-
-  card(wallSvg, 18, 86, 200, 76, 'Cloudflare Agent', 'Needs to scan & join', 'card-ul');
-  el('text', { class: 't-mono', x: 32, y: 146 }, wallSvg, '10 GB Parquet in R2');
-
-  const walls = [
-    { y: 12, title: 'SQLite in Durable Objects', sub: 'Row store · 10 GB database cap', err: 'Built for lookups, slow on scans' },
-    { y: 92, title: 'DuckDB-Wasm in a Worker', sub: '128 MB isolate RAM · 1 thread', err: 'No disk spill · OOMs on large joins' },
-    { y: 172, title: 'External Warehouse', sub: 'Snowflake, Databricks, Athena', err: 'Separate compute, credentials and billing' }
-  ];
-
-  walls.forEach((w) => {
-    const cy = w.y + 32;
-    el('path', { class: 'edge-err', d: `M218,124 H254 V${cy} H286`, 'marker-end': 'url(#wall-diagram-red)' }, wallSvg);
-    const c = card(wallSvg, 290, w.y, 330, 64, w.title, w.sub, 'card-err');
-    el('text', { class: 't-err', x: 14, y: 55 }, c, '✕  ' + w.err);
-  });
-
-  const prop = card(wallSvg, 680, 56, 356, 136, 'Proposed: Native DuckDB next to R2', 'Beside SQLite (small) or in Containers (fan-out)', 'card-prop');
-  el('text', { class: 't-ok', x: 14, y: 68 }, prop, '✓  Multi-core native execution & local disk spill');
-  el('text', { class: 't-ok', x: 14, y: 90 }, prop, '✓  Direct parallel range reads from R2');
-  el('text', { class: 't-ok', x: 14, y: 112 }, prop, '✓  Disposable zero-copy forks with TTLs');
-
-  // ---- Visual: Agent scale vs warehouses ----
-  const shapeSvg = document.getElementById('shape-diagram');
-  addMarkers(shapeSvg);
-
-  el('rect', { class: 'zone-slate', x: 18, y: 16, width: 486, height: 224, rx: 9 }, shapeSvg);
-  el('rect', { class: 'zpill-slate', x: 32, y: 6, width: 196, height: 22, rx: 4 }, shapeSvg);
-  el('text', { class: 'ztxt-slate', x: 44, y: 20.5 }, shapeSvg, 'Human Scale (5 Analysts)');
-
-  card(shapeSvg, 36, 44, 154, 52, '5 Human Analysts', 'Steady BI queries');
-  card(shapeSvg, 232, 44, 252, 126, '1 Shared Warehouse Cluster', 'Shared query capacity', 'card');
-  el('text', { class: 't-s', x: 246, y: 108 }, shapeSvg, '• A warehouse per agent gives each');
-  el('text', { class: 't-s', x: 254, y: 124 }, shapeSvg, '  run its own startup and compute bill.');
-  el('text', { class: 't-s', x: 246, y: 144 }, shapeSvg, '• With one shared cluster, queries');
-  el('text', { class: 't-s', x: 254, y: 160 }, shapeSvg, '  can queue behind a long-running job.');
-  el('path', { class: 'edge', d: 'M190,70 H228', 'marker-end': 'url(#shape-diagram-slate)' }, shapeSvg);
-  el('text', { class: 't-err', x: 36, y: 214 }, shapeSvg, 'Five people can generate 100× as many concurrent queries.');
-
-  el('rect', { class: 'zone-cf', x: 536, y: 16, width: 500, height: 224, rx: 9 }, shapeSvg);
-  el('rect', { class: 'zpill-cf', x: 550, y: 6, width: 224, height: 22, rx: 4 }, shapeSvg);
-  el('text', { class: 'ztxt-cf', x: 562, y: 20.5 }, shapeSvg, 'Agent Scale (500 Sub-Agents)');
-
-  const agentStates = ['Done in 2 s', 'Joining tables', 'Waiting for tool', 'Scanning', 'Done in 7 s', 'Starting', 'Waiting for tool', 'Scanning', 'Done in 12 s'];
-  agentStates.forEach((state, i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    const x = 554 + col * 100, y = 44 + row * 48;
-    const g = el('g', { transform: `translate(${x} ${y})` }, shapeSvg);
-    el('rect', { class: 'card-prop', width: 92, height: 40, rx: 6 }, g);
-    el('text', { class: 't-cf', x: 9, y: 17 }, g, i === 8 ? 'Agent #500' : `Agent #${i + 1}`);
-    el('text', { class: 't-s', x: 9, y: 31 }, g, state);
-  });
-
-  card(shapeSvg, 872, 44, 146, 136, 'R2 Storage', 'Shared Parquet', 'card-cf');
-  el('text', { class: 't-s', x: 886, y: 108 }, shapeSvg, 'Zero egress');
-  el('text', { class: 't-s', x: 886, y: 126 }, shapeSvg, 'Storage billed at rest');
-  el('text', { class: 't-s', x: 886, y: 144 }, shapeSvg, 'Isolated forks');
-  el('path', { class: 'edge-fork', d: 'M850,112 H868', 'marker-end': 'url(#shape-diagram-cf)' }, shapeSvg);
-  el('text', { class: 't-ok', x: 554, y: 214 }, shapeSvg, 'Each agent runs its own DuckDB instance and releases it independently.');
-
-  // ---- Visual: Quack + Scales architecture ----
-  const archSvg = document.getElementById('arch-diagram');
-  addMarkers(archSvg);
-
-  // Left: Quack-like access
-  el('rect', { class: 'zone-blue', x: 18, y: 16, width: 486, height: 204, rx: 9 }, archSvg);
-  el('rect', { class: 'zpill-blue', x: 32, y: 6, width: 224, height: 22, rx: 4 }, archSvg);
-  el('text', { class: 'ztxt-blue', x: 44, y: 20.5 }, archSvg, 'Quack-style Client-Server (HTTP)');
-
-  card(archSvg, 36, 44, 148, 48, 'Workers & Agents', 'Binding or MCP', 'card-ul');
-  card(archSvg, 36, 108, 148, 48, 'Notebooks / Wasm', 'CONNECT over HTTPS', 'card');
-  card(archSvg, 250, 56, 236, 92, 'Native DuckDB Instance', '1 per scope · warm R2 cache', 'card-prop');
-  el('text', { class: 't-s', x: 264, y: 118 }, archSvg, '• Cloudflare edge adds TLS & auth');
-  el('text', { class: 't-s', x: 264, y: 135 }, archSvg, '• Concurrent writers via catalog');
-
-  el('path', { class: 'edge-blue', d: 'M184,68 H216 V92 H246', 'marker-end': 'url(#arch-diagram-blue)' }, archSvg);
-  el('path', { class: 'edge-blue', d: 'M184,132 H216 V112 H246', 'marker-end': 'url(#arch-diagram-blue)' }, archSvg);
-  el('text', { class: 't-s', x: 36, y: 196 }, archSvg, 'Clients submit SQL over HTTPS to the same scoped instance.');
-
-  // Right: Scales-like distributed execution
-  el('rect', { class: 'zone-cf', x: 536, y: 16, width: 500, height: 204, rx: 9 }, archSvg);
-  el('rect', { class: 'zpill-cf', x: 550, y: 6, width: 256, height: 22, rx: 4 }, archSvg);
-  el('text', { class: 'ztxt-cf', x: 562, y: 20.5 }, archSvg, 'Scales-style Stateless Fan-out (R2)');
-
-  card(archSvg, 554, 68, 124, 68, 'Coordinator', 'Splits plan', 'card-cf');
-  card(archSvg, 718, 40, 126, 36, 'Worker #1', '', 'card-prop');
-  card(archSvg, 718, 84, 126, 36, 'Worker #2', '', 'card-prop');
-  card(archSvg, 718, 128, 126, 36, 'Worker #N', '', 'card-prop');
-  card(archSvg, 884, 58, 134, 88, 'R2 Exchange', 'Intermediate', 'card-cf');
-  el('text', { class: 't-s', x: 898, y: 116 }, archSvg, 'R2 storage and');
-  el('text', { class: 't-s', x: 898, y: 132 }, archSvg, 'request charges');
-
-  for (const y of [58, 102, 146]) {
-    el('path', { class: 'edge', d: `M678,102 H698 V${y} H714`, 'marker-end': 'url(#arch-diagram-slate)' }, archSvg);
-    el('path', { class: 'edge-fork', d: `M844,${y} H864 V102 H880`, 'marker-end': 'url(#arch-diagram-cf)' }, archSvg);
-  }
-  el('text', { class: 't-s', x: 554, y: 196 }, archSvg, 'Each stage writes files to R2 for the next set of workers to read.');
 
   // ---- Visual: Warehouse, lakehouse, engine per task ----
   const shiftSvg = document.getElementById('shift-diagram');
@@ -644,7 +547,7 @@
   lines(shiftSvg, 36, 222, ['Data is loaded in. You size a cluster and', 'pay for it while it runs.']);
 
   zone(shiftSvg, 366, 16, 320, 240, 'blue', '2. Lakehouse');
-  card(shiftSvg, 384, 44, 284, 52, 'Cluster engines', 'Spark, Databricks, Trino, Athena');
+  card(shiftSvg, 384, 44, 284, 52, 'Cluster engines', 'Spark, Databricks, Trino');
   el('path', { class: 'edge', d: 'M526,96 V144', 'marker-end': 'url(#shift-diagram-slate)' }, shiftSvg);
   card(shiftSvg, 384, 148, 284, 52, 'Open tables in object storage', 'Parquet with an Iceberg or Delta catalog', 'card-ul');
   lines(shiftSvg, 384, 222, ['Storage opens up. The engines are still', 'clusters built for petabyte jobs.']);
@@ -664,6 +567,65 @@
   el('path', { class: 'edge', d: 'M341,136 H362', 'marker-end': 'url(#shift-diagram-slate)' }, shiftSvg);
   el('path', { class: 'edge', d: 'M689,136 H710', 'marker-end': 'url(#shift-diagram-slate)' }, shiftSvg);
 
+  // ---- Visual: Agent scale vs warehouses ----
+  const shapeSvg = document.getElementById('shape-diagram');
+  addMarkers(shapeSvg);
+
+  zone(shapeSvg, 18, 16, 486, 224, 'slate', 'Human scale (5 analysts)');
+
+  card(shapeSvg, 36, 44, 154, 52, '5 human analysts', 'Steady BI queries');
+  card(shapeSvg, 232, 44, 252, 126, '1 shared warehouse cluster', 'Shared query capacity', 'card');
+  el('text', { class: 't-s', x: 246, y: 108 }, shapeSvg, '• A warehouse per agent gives each');
+  el('text', { class: 't-s', x: 254, y: 124 }, shapeSvg, '  run its own startup and compute bill.');
+  el('text', { class: 't-s', x: 246, y: 144 }, shapeSvg, '• With one shared cluster, queries');
+  el('text', { class: 't-s', x: 254, y: 160 }, shapeSvg, '  queue behind long-running jobs.');
+  el('path', { class: 'edge', d: 'M190,70 H228', 'marker-end': 'url(#shape-diagram-slate)' }, shapeSvg);
+  el('text', { class: 't-err', x: 36, y: 214 }, shapeSvg, 'Five people can generate 100× as many concurrent queries.');
+
+  zone(shapeSvg, 536, 16, 500, 224, 'cf', 'Agent scale (500 sub-agents)');
+
+  const agentStates = ['Done in 2 s', 'Joining tables', 'Waiting for tool', 'Scanning', 'Done in 7 s', 'Starting', 'Waiting for tool', 'Scanning', 'Done in 12 s'];
+  agentStates.forEach((state, i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = 554 + col * 100, y = 44 + row * 48;
+    const g = el('g', { transform: `translate(${x} ${y})` }, shapeSvg);
+    el('rect', { class: 'card-prop', width: 92, height: 40, rx: 6 }, g);
+    el('text', { class: 't-cf', x: 9, y: 17 }, g, i === 8 ? 'Agent #500' : `Agent #${i + 1}`);
+    el('text', { class: 't-s', x: 9, y: 31 }, g, state);
+  });
+
+  card(shapeSvg, 872, 44, 146, 136, 'R2 storage', 'Shared Parquet', 'card-cf');
+  el('text', { class: 't-s', x: 886, y: 108 }, shapeSvg, 'Zero egress');
+  el('text', { class: 't-s', x: 886, y: 126 }, shapeSvg, 'Storage billed at rest');
+  el('text', { class: 't-s', x: 886, y: 144 }, shapeSvg, 'Isolated forks');
+  el('path', { class: 'edge-fork', d: 'M850,112 H868', 'marker-end': 'url(#shape-diagram-cf)' }, shapeSvg);
+  el('text', { class: 't-ok', x: 554, y: 214 }, shapeSvg, 'Each agent runs its own DuckDB instance and releases it independently.');
+
+  // ---- Visual: The wall ----
+  const wallSvg = document.getElementById('wall-diagram');
+  addMarkers(wallSvg);
+
+  card(wallSvg, 18, 86, 200, 76, 'Cloudflare agent', 'Needs to scan and join', 'card-ul');
+  el('text', { class: 't-mono', x: 32, y: 146 }, wallSvg, '10 GB Parquet in R2');
+
+  const walls = [
+    { y: 12, title: 'SQLite in Durable Objects', sub: 'Row store · 10 GB database cap', err: 'Built for lookups, slow on scans' },
+    { y: 92, title: 'DuckDB-Wasm in a Worker', sub: '128 MB isolate RAM · 1 thread', err: 'No disk spill · OOMs on large joins' },
+    { y: 172, title: 'External warehouse', sub: 'Snowflake, Databricks, Athena', err: 'Separate compute, credentials, and billing' }
+  ];
+
+  walls.forEach((w) => {
+    const cy = w.y + 32;
+    el('path', { class: 'edge-err', d: `M218,124 H254 V${cy} H286`, 'marker-end': 'url(#wall-diagram-red)' }, wallSvg);
+    const c = card(wallSvg, 290, w.y, 330, 64, w.title, w.sub, 'card-err');
+    el('text', { class: 't-err', x: 14, y: 55 }, c, '✕  ' + w.err);
+  });
+
+  const prop = card(wallSvg, 680, 56, 356, 136, 'Proposed: native DuckDB next to R2', 'Beside SQLite (small) or in Containers (fan-out)', 'card-prop');
+  el('text', { class: 't-ok', x: 14, y: 68 }, prop, '✓  Multi-core native execution and local disk spill');
+  el('text', { class: 't-ok', x: 14, y: 90 }, prop, '✓  Direct parallel range reads from R2');
+  el('text', { class: 't-ok', x: 14, y: 112 }, prop, '✓  Disposable zero-copy forks with TTLs');
+
   // ---- Visual: Four options outside Cloudflare ----
   const optSvg = document.getElementById('options-diagram');
   addMarkers(optSvg);
@@ -679,7 +641,7 @@
       name: 'Big data lake',
       cards: [['500 agents', 'Queries arrive in bursts'], ['Cluster or query service', 'Spark, Databricks, Athena'], ['Open tables in S3', 'Parquet with Iceberg or Delta']],
       ok: 'Petabyte scans and ETL',
-      err: ['A platform to assemble first;', 'no private workspace per agent']
+      err: ['Requires platform setup first;', 'no private workspace per agent']
     },
     {
       name: 'Local DuckDB',
@@ -691,7 +653,7 @@
       name: 'MotherDuck',
       cards: [['Each user or agent', 'Token from a second vendor'], ['Its own DuckDB instance', 'Scales to zero when idle'], ['Managed storage or DuckLake', 'In AWS and Azure regions']],
       ok: 'The right shape: one engine each',
-      err: ['A hosted layer on other clouds;', 'clones have no expiry or promote']
+      err: ['Hosted layer on other clouds;', 'clones have no expiry or promote']
     }
   ];
 
@@ -725,9 +687,9 @@
   el('text', { class: 't-axis', x: 578, y: 362, 'text-anchor': 'middle' }, mapSvg, 'Data one query reads');
   el('text', { class: 't-axis', x: 34, y: 170, 'text-anchor': 'middle', transform: 'rotate(-90 34 170)' }, mapSvg, 'Isolated engines running at once');
 
-  zone(mapSvg, 136, 40, 600, 124, 'cf', 'Where agents put the work: many small jobs');
+  zone(mapSvg, 136, 40, 564, 124, 'cf', 'Where agents put the work: many small jobs');
   card(mapSvg, 152, 62, 300, 44, 'Cloudflare (proposed)', 'An engine and a fork per agent, next to R2', 'card-prop');
-  el('path', { class: 'edge-fork', d: 'M452,84 H700', 'marker-end': 'url(#map-diagram-cf)' }, mapSvg);
+  el('path', { class: 'edge-fork', d: 'M452,84 H660', 'marker-end': 'url(#map-diagram-cf)' }, mapSvg);
   el('text', { class: 't-cf', x: 466, y: 76 }, mapSvg, 'Fan-out across containers');
   card(mapSvg, 152, 112, 300, 44, 'MotherDuck', 'An instance per user, in AWS and Azure regions');
 
@@ -810,6 +772,38 @@
     });
   });
 
+  // ---- Visual: Quack + Scales architecture ----
+  const archSvg = document.getElementById('arch-diagram');
+  addMarkers(archSvg);
+
+  zone(archSvg, 18, 16, 486, 204, 'blue', 'Quack-style client-server (HTTP)');
+
+  card(archSvg, 36, 44, 148, 48, 'Workers and agents', 'Binding or MCP', 'card-ul');
+  card(archSvg, 36, 108, 148, 48, 'Notebooks / Wasm', 'CONNECT over HTTPS', 'card');
+  card(archSvg, 250, 56, 236, 92, 'Native DuckDB instance', '1 per scope · warm R2 cache', 'card-prop');
+  el('text', { class: 't-s', x: 264, y: 118 }, archSvg, '• Cloudflare edge adds TLS and auth');
+  el('text', { class: 't-s', x: 264, y: 135 }, archSvg, '• Concurrent writers via catalog');
+
+  el('path', { class: 'edge-blue', d: 'M184,68 H216 V92 H246', 'marker-end': 'url(#arch-diagram-blue)' }, archSvg);
+  el('path', { class: 'edge-blue', d: 'M184,132 H216 V112 H246', 'marker-end': 'url(#arch-diagram-blue)' }, archSvg);
+  el('text', { class: 't-s', x: 36, y: 196 }, archSvg, 'Clients submit SQL over HTTPS to the same scoped instance.');
+
+  zone(archSvg, 536, 16, 500, 204, 'cf', 'Scales-style stateless fan-out (R2)');
+
+  card(archSvg, 554, 68, 124, 68, 'Coordinator', 'Splits plan', 'card-cf');
+  card(archSvg, 718, 40, 126, 36, 'Worker #1', '', 'card-prop');
+  card(archSvg, 718, 84, 126, 36, 'Worker #2', '', 'card-prop');
+  card(archSvg, 718, 128, 126, 36, 'Worker #N', '', 'card-prop');
+  card(archSvg, 884, 58, 134, 88, 'R2 exchange', 'Intermediate', 'card-cf');
+  el('text', { class: 't-s', x: 898, y: 116 }, archSvg, 'R2 storage and');
+  el('text', { class: 't-s', x: 898, y: 132 }, archSvg, 'request charges');
+
+  for (const y of [58, 102, 146]) {
+    el('path', { class: 'edge', d: `M678,102 H698 V${y} H714`, 'marker-end': 'url(#arch-diagram-slate)' }, archSvg);
+    el('path', { class: 'edge-fork', d: `M844,${y} H864 V102 H880`, 'marker-end': 'url(#arch-diagram-cf)' }, archSvg);
+  }
+  el('text', { class: 't-s', x: 554, y: 196 }, archSvg, 'Each stage writes files to R2 for the next set of workers to read.');
+
   // ---- Visual: Code to fan-out ----
   const fanSvg = document.getElementById('fanout-diagram');
   addMarkers(fanSvg);
@@ -851,6 +845,9 @@
   stepCard(414, 138, 160, 76, 5, 'Promote h4', ['One commit publishes', 'its table to the parent'], 'card-green');
   el('path', { class: 'edge', d: 'M494,214 V240', 'marker-end': 'url(#fanout-diagram-slate)' }, fanSvg);
   stepCard(414, 244, 160, 76, 6, 'Expire the rest', ['Seven forks close and', 'their files are deleted'], 'card-muted');
+
+  fitPills();
+  if (document.fonts) document.fonts.ready.then(fitPills);
 })();
 </script>
 </body>

@@ -1,4 +1,4 @@
-# Cloudflare for data work (`cf-analytics`)
+# Native DuckDB for AI Agents on Cloudflare (`cf-analytics`)
 
 This proposal outlines how to turn Basin into a complete analytical environment.
 

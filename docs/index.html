@@ -204,13 +204,18 @@
 
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Add native DuckDB to Cloudflare so every agent gets its own analytical engine and disposable zero-copy forks over open tables.</p>
+    <p class="text">Add native DuckDB as a Cloudflare resource for analytical compute over R2, with disposable zero-copy forks for parallel agent work.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <p class="text">A human team can share a data warehouse. Give each analyst 100 agents, and that same team triggers hundreds of queries at once. Traditional warehouses and Spark clusters optimize for a few large jobs and require upfront setup.</p>
-    <p class="text">Cloudflare already provides isolated compute, transactional storage, and R2. Adding an ephemeral analytical engine lets each agent start compute on demand, query open tables directly, and release resources immediately.</p>
+    <p class="text">Cloudflare already provides transactional state (D1, Durable Objects) and sampled telemetry (Workers Analytics Engine). Analytical compute over open tables is the missing data primitive.</p>
+    <p class="text">Agents also change how analytical queries run. A human team can share one warehouse, while 100 agents per analyst generate hundreds of short, isolated queries at once. Cloudflare already scales to millions of ephemeral units that cost nothing while idle.</p>
+    <figure class="figure">
+      <div class="svg-wrap">
+        <svg id="platform-diagram" viewBox="12 0 1040 204" role="group" aria-label="Cloudflare platform map showing transactional, telemetry, and proposed analytical data primitives alongside forkable code, state, and proposed data primitives for agents"></svg>
+      </div>
+    </figure>
   </section>
 
   <section id="opportunity" class="sec">
@@ -424,7 +429,6 @@
     return g;
   }
 
-  // A dashed region with a label pill; pills are sized from the rendered label.
   const pills = [];
   function zone(svg, x, y, w, h, kind, label) {
     el('rect', { class: 'zone-' + kind, x, y, width: w, height: h, rx: 9 }, svg);
@@ -438,6 +442,30 @@
   function lines(svg, x, y, rows, cls = 't-s', gap = 16) {
     rows.forEach((row, i) => el('text', { class: cls, x, y: y + i * gap }, svg, row));
   }
+
+  // ---- Visual 0: Cloudflare platform map ----
+  const platSvg = document.getElementById('platform-diagram');
+  zone(platSvg, 18, 16, 496, 174, 'slate', 'Cloudflare data primitives');
+  card(platSvg, 34, 44, 146, 126, 'Transactional', 'D1 & DO SQLite', 'card');
+  lines(platSvg, 48, 108, ['Row lookups,', 'state, ACID', 'transactions.']);
+
+  card(platSvg, 192, 44, 146, 126, 'Telemetry', 'Analytics Engine', 'card');
+  lines(platSvg, 206, 108, ['Hot-path writes,', 'sampled metrics,', '3-month window.']);
+
+  card(platSvg, 350, 44, 148, 126, 'Analytical', 'Native DuckDB', 'card-prop');
+  lines(platSvg, 364, 108, ['Columnar SQL,', 'multi-table joins', 'over R2.']);
+  el('text', { class: 't-cf', x: 364, y: 158 }, platSvg, 'Proposed');
+
+  zone(platSvg, 538, 16, 498, 174, 'blue', 'Forkable agent primitives');
+  card(platSvg, 554, 44, 148, 126, 'Code', 'Artifacts', 'card-ul');
+  lines(platSvg, 568, 108, ['Git repos an', 'agent can fork', 'via repo.fork().']);
+
+  card(platSvg, 714, 44, 148, 126, 'Agent state', 'Sub-agents', 'card-ul');
+  lines(platSvg, 728, 108, ['Child Durable', 'Objects with', 'isolated SQLite.']);
+
+  card(platSvg, 874, 44, 146, 126, 'Analytical data', 'Zero-copy forks', 'card-prop');
+  lines(platSvg, 888, 108, ['Pinned R2', 'snapshot, TTL,', 'and spend cap.']);
+  el('text', { class: 't-cf', x: 888, y: 158 }, platSvg, 'Proposed');
 
   // ---- Visual 1: Warehouse, lakehouse, engine per task ----
   const shiftSvg = document.getElementById('shift-diagram');
@@ -681,7 +709,6 @@
   const wfSvg = document.getElementById('workflow-diagram');
   addMarkers(wfSvg);
 
-  // Step 1: Plan & Hypothesize
   zone(wfSvg, 18, 18, 226, 250, 'blue', '1. Hypothesize');
   card(wfSvg, 34, 48, 194, 66, 'Orchestrator agent', 'Question: "Why did Q4', 'card-ul');
   el('text', { class: 't-s', x: 48, y: 102 }, wfSvg, 'enterprise churn spike?"');
@@ -692,7 +719,6 @@
     '• Sets 2 h TTL, $0.50 cap'
   ]);
 
-  // Step 2: Fan out across isolated forks
   zone(wfSvg, 286, 18, 412, 250, 'cf', '2. Fan out (4 parallel forks)');
   const hyps = [
     { y: 42, id: 'h1', name: 'Billing failures', res: 'No spike (+0.2% vs Q3)', win: false },
@@ -704,11 +730,10 @@
   hyps.forEach((h) => {
     const cy = h.y + 23;
     el('path', { class: 'edge-fork', d: `M228,178 H258 V${cy} H298`, 'marker-end': 'url(#workflow-diagram-cf)' }, wfSvg);
-    const c = card(wfSvg, 302, h.y, 380, 46, `${h.id}: ${h.name}`, `DuckDB fork · ${h.res}`, h.win ? 'card-green' : 'card-prop');
+    card(wfSvg, 302, h.y, 380, 46, `${h.id}: ${h.name}`, `DuckDB fork · ${h.res}`, h.win ? 'card-green' : 'card-prop');
     el('path', { class: h.win ? 'edge-green' : 'edge', d: `M682,${cy} H718 V142 H756`, 'marker-end': h.win ? 'url(#workflow-diagram-green)' : 'url(#workflow-diagram-slate)' }, wfSvg);
   });
 
-  // Step 3: Reconcile
   zone(wfSvg, 744, 18, 292, 250, 'slate', '3. Reconcile');
   card(wfSvg, 760, 48, 260, 112, 'Synthesize answer', 'Reads 4 compact summaries', 'card-green');
   lines(wfSvg, 774, 104, [

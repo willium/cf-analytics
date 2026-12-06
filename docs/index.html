@@ -125,8 +125,6 @@
   .t-ok { font-size: 11px; font-weight: 600; fill: var(--green); }
   .t-cf { font-size: 11px; font-weight: 600; fill: var(--cf-deep); }
   .t-axis { font-size: 11px; font-weight: 500; fill: var(--ink-3); }
-  .t-num { font-size: 10.5px; font-weight: 700; fill: #FFFFFF; }
-  .step-dot { fill: var(--ink); }
   .axis { fill: none; stroke: #94A3B8; stroke-width: 1.2; }
   .grid { fill: none; stroke: #E2E8F0; stroke-width: 1; stroke-dasharray: 2 4; }
   .t-mono { font-family: var(--mono); font-size: 10.5px; fill: var(--ink-2); }
@@ -169,39 +167,13 @@
   table.cmp td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
   table.cmp .pro { color: var(--green); font-weight: 500; }
 
-  /* ---- Code + Split Layout ---- */
-  .split {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 24px;
-    align-items: start;
-    margin-top: 14px;
-  }
-  .cap { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+  /* ---- Notes ---- */
   .note { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-3); }
-
-  .code-block {
-    margin: 0;
-    padding: 13px 15px;
-    background: #0F172A;
-    color: #E2E8F0;
-    border-radius: 6px;
-    font: 400 12px/1.55 var(--mono);
-    overflow-x: auto;
-  }
-  .code-block .cm { color: #7E8FA6; }
-  .code-block .kw { color: #FDBA74; }
-  .code-block .fn { color: #7DD3FC; }
-  .code-block .str { color: #86EFAC; }
-  .code-block .num { color: #FDE047; }
 
   /* ---- Footer ---- */
   .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 16px 24px; font-size: 12.5px; color: var(--ink-3); }
   .footer-inner { max-width: 1072px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
-  @media (max-width: 900px) {
-    .split { grid-template-columns: minmax(0, 1fr); }
-  }
   @media (max-width: 600px) {
     .topbar-inner, .doc, .footer { padding-left: 16px; padding-right: 16px; }
   }
@@ -342,37 +314,8 @@
     </div>
   </section>
 
-  <section id="setup" class="sec">
-    <h2 class="sec-title">6. Setup: Worker binding vs. external platforms</h2>
-    <p class="text">External data platforms require accounts, roles, keys, and sized compute before the first query. On Cloudflare, the Worker already authenticates the request, and a single binding carries the permissions. An agent connects immediately with a fork, TTL, and spend cap attached.</p>
-    <figure class="figure">
-      <div class="svg-wrap">
-        <svg id="setup-diagram" viewBox="12 0 1040 236" role="group" aria-label="Setup steps before a first query: six on Athena, six on Snowflake, three on MotherDuck, and two on Cloudflare"></svg>
-      </div>
-    </figure>
-    <p class="note">Typical steps before application code can run its first query. Exact steps vary by account.</p>
-    <div class="split">
-      <div>
-        <p class="cap">wrangler.jsonc (proposed)</p>
-        <pre class="code-block"><code>{
-  <span class="str">"basin_databases"</span>: [
-    { <span class="str">"binding"</span>: <span class="str">"ANALYTICS_DB"</span>, <span class="str">"database"</span>: <span class="str">"acme"</span> }
-  ]
-}</code></pre>
-      </div>
-      <div>
-        <p class="cap">Worker or agent (proposed)</p>
-        <pre class="code-block"><code><span class="kw">const</span> db = env.ANALYTICS_DB.<span class="fn">scope</span>({ agent: run.id });
-
-<span class="kw">const</span> { rows } = <span class="kw">await</span> db.<span class="fn">query</span>(
-  <span class="str">"SELECT plan, count(*) FROM accounts GROUP BY plan"</span>
-);</code></pre>
-      </div>
-    </div>
-  </section>
-
   <section id="why-now" class="sec">
-    <h2 class="sec-title">7. Open components available in 2026</h2>
+    <h2 class="sec-title">6. Open components available in 2026</h2>
     <p class="text">Four 2026 releases turned DuckDB from an embedded library into a cloud-hostable engine: DuckLake, Quack, Scales, and Athena's DuckDB preview. Cloudflare already provides R2, an Iceberg catalog, and Containers. Only the native engine and fork layer remain.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -382,7 +325,7 @@
   </section>
 
   <section id="protocol-scale" class="sec">
-    <h2 class="sec-title" id="architecture">8. Architecture: Quack-style access and Scales-style fan-out</h2>
+    <h2 class="sec-title" id="architecture">7. Architecture: Quack-style access and Scales-style fan-out</h2>
     <p class="text">Interactive queries use a Quack-style HTTPS connection from a Worker or notebook to one native DuckDB instance. Larger queries use a Scales-style coordinator to split plans across Containers and exchange intermediate files through R2. The distributed path depends on Scales' public release, license, and R2 benchmarks.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -392,7 +335,7 @@
   </section>
 
   <section id="table-formats" class="sec">
-    <h2 class="sec-title">9. Catalogs and table formats: Iceberg, Nessie, and DuckLake</h2>
+    <h2 class="sec-title">8. Catalogs and table formats: Iceberg, Nessie, and DuckLake</h2>
     <p class="text">Iceberg and DuckLake map table snapshots to Parquet files in R2. Nessie adds catalog-wide branching on top of Iceberg.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -429,7 +372,7 @@
   </section>
 
   <section id="agent-workflow" class="sec">
-    <h2 class="sec-title">10. Agent workflow: hypothesize, fan out, and reconcile</h2>
+    <h2 class="sec-title">9. Agent workflow: hypothesize, fan out, and reconcile</h2>
     <p class="text">When asked why enterprise churn spiked in Q4, an agent does not run one query. It inspects the schema, drafts four hypotheses, fans out four isolated forks pinned to the same snapshot, and reconciles the findings into one answer. The forks expire automatically.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -659,37 +602,7 @@
 
   card(mapSvg, 136, 268, 290, 44, 'Local DuckDB', 'One engine on one machine', 'card-muted');
 
-  // ---- Visual 6: Setup before the first query ----
-  const setupSvg = document.getElementById('setup-diagram');
-
-  const setups = [
-    { name: 'Athena on AWS', sub: 'Lake query service', steps: ['S3 bucket', 'IAM role, policy', 'Glue table', 'Workgroup', 'Results bucket', 'Query'] },
-    { name: 'Snowflake', sub: 'Warehouse', steps: ['Account, region', 'Warehouse size', 'Role and user', 'Key pair', 'Load or link data', 'Query'] },
-    { name: 'MotherDuck', sub: 'Hosted DuckDB', steps: ['Account', 'Token as a secret', 'Query'] },
-    { name: 'Cloudflare', sub: 'Proposed', steps: ['Binding in config', 'Query'], prop: true }
-  ];
-
-  setups.forEach((row, i) => {
-    const y = 10 + i * 56;
-    el('text', { class: 't-h', x: 18, y: y + 19 }, setupSvg, row.name);
-    el('text', { class: row.prop ? 't-cf' : 't-s', x: 18, y: y + 35 }, setupSvg, row.sub);
-    row.steps.forEach((step, j) => {
-      const x = 180 + j * 142;
-      const last = j === row.steps.length - 1;
-      el('rect', { class: last ? 'card-green' : row.prop ? 'card-prop' : 'card', x, y, width: 134, height: 44, rx: 6 }, setupSvg);
-      el('circle', { class: 'step-dot', cx: x + 18, cy: y + 22, r: 8 }, setupSvg);
-      el('text', { class: 't-num', x: x + 18, y: y + 25.7, 'text-anchor': 'middle' }, setupSvg, String(j + 1));
-      el('text', { class: 't-s', x: x + 33, y: y + 26 }, setupSvg, step);
-    });
-    if (row.prop) {
-      lines(setupSvg, 476, y + 18, [
-        'No external account, keys, or cluster size. The binding carries permissions,',
-        'and each agent connection opens a fork with its TTL and spend cap.'
-      ], 't-ok');
-    }
-  });
-
-  // ---- Visual 7: Technology stack ----
+  // ---- Visual 6: Technology stack ----
   const stackSvg = document.getElementById('stack-diagram');
 
   const cols = [
@@ -732,7 +645,7 @@
     });
   });
 
-  // ---- Visual 8: Quack + Scales architecture ----
+  // ---- Visual 7: Quack + Scales architecture ----
   const archSvg = document.getElementById('arch-diagram');
   addMarkers(archSvg);
 
@@ -764,7 +677,7 @@
   }
   el('text', { class: 't-s', x: 554, y: 196 }, archSvg, 'Each stage writes files to R2 for the next set of workers to read.');
 
-  // ---- Visual 10: Agent workflow (hypothesize, fan out, reconcile) ----
+  // ---- Visual 8: Agent workflow (hypothesize, fan out, reconcile) ----
   const wfSvg = document.getElementById('workflow-diagram');
   addMarkers(wfSvg);
 

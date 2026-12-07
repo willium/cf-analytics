@@ -49,7 +49,7 @@ There are two places native DuckDB could run, and they suit different work:
 
 ## Forks are the new part
 
-Isolated engines alone are not new: MotherDuck already gives each user or agent its own instance. What nobody offers is a fork of shared tables for each agent: pinned to one catalog snapshot, private for writes, with an expiry and a spending limit, and a way to promote the one result worth keeping. MotherDuck clones databases but has no branches to merge back; Bauplan branches the whole catalog, but nothing removes its branches unless someone does. The README's [forks section](../README.md#forks-many-parallel-analyses) has the design, and the prototype implements overlay forks on DuckLake.
+Isolated engines alone are not new: MotherDuck already gives each user or agent its own instance. What nobody offers is a fork of shared tables for each agent: pinned to one catalog snapshot, private for writes, with an expiry and a spending limit, and a way to promote the one result worth keeping. MotherDuck clones databases but has no branches to merge back; Bauplan branches the whole catalog, but nothing removes its branches unless someone does. The [proposal](https://willium.github.io/cf-analytics/#agent-workflow) shows the fork workflow, and the [prototype](../README.md#what-the-prototype-verifies) implements overlay forks on DuckLake.
 
 ## A worked case: cleaning 10 TB of card transactions
 

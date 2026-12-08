@@ -410,7 +410,7 @@
   </section>
 
   <section id="table-formats" class="sec">
-    <h2 class="sec-title">7. Iceberg for compatibility, DuckLake for agents</h2>
+    <h2 class="sec-title">7. Zero-copy forks depend on the table catalog</h2>
     <p class="text">Zero-copy forks rely on the table catalog to map snapshots to Parquet files in R2. Project Nessie adds catalog-wide branches on top of Iceberg, while DuckLake stores metadata directly in a SQL database.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -447,7 +447,7 @@
   </section>
 
   <section id="protocol-scale" class="sec">
-    <h2 class="sec-title" id="architecture">8. HTTP for single nodes, R2 fan-out for large scans</h2>
+    <h2 class="sec-title" id="architecture">8. Workers connect over HTTP and large queries fan out through R2</h2>
     <p class="text"><strong>Access (Quack-style):</strong> Clients send SQL over HTTPS to a scoped DuckDB instance, while the Cloudflare edge handles TLS and authentication.</p>
     <p class="text"><strong>Fan-out (Scales-style):</strong> When a query is too large for a single Container, a coordinator splits the plan across stateless Containers that exchange intermediate files through R2. This depends on the release and license of Scales.</p>
     <figure class="figure">

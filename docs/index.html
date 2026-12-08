@@ -92,8 +92,6 @@
 
   section.sec { margin-bottom: 42px; }
   section.sec:last-child { margin-bottom: 0; }
-  .part { margin: 56px 0 28px; padding-top: 20px; border-top: 1px solid var(--border); }
-  .part-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
   .sec-title { margin: 0 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 
   /* Diagrams */
@@ -222,7 +220,7 @@
   </section>
 
   <section id="opportunity" class="sec">
-    <h2 class="sec-title">1. Analytical compute is moving out of the warehouse</h2>
+    <h2 class="sec-title">1. From warehouses to DuckDB</h2>
     <p class="text">Data warehouses bundle storage and compute into one system. Lakehouses separated the storage layer using Parquet files and Iceberg or Delta catalogs, but they kept cluster engines built for petabyte jobs. In practice, <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical workloads fit on a single machine</a>.</p>
     <p class="text">DuckDB runs these workloads in one process, and <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">Amazon Athena now offers a preview powered by it</a>. Cloudflare could host DuckDB compute with little to no setup, integrated directly with R2.</p>
     <figure class="figure">
@@ -233,7 +231,7 @@
   </section>
 
   <section id="shape-mismatch" class="sec">
-    <h2 class="sec-title">2. How agents differ from human analysts</h2>
+    <h2 class="sec-title">2. How agents query data</h2>
     <p class="text">Consider a case where five human analysts run queries one at a time on a shared cluster. Now consider a case where those analysts delegate to 100 agents each, and those agents may delegate to other agents. Hundreds of queries run at once. Giving each agent its own DuckDB instance and a private fork of one snapshot lets them run in parallel without blocking each other. Fast queries release their compute in seconds.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -243,7 +241,7 @@
   </section>
 
   <section id="the-wall" class="sec">
-    <h2 class="sec-title">3. Why existing Cloudflare options fall short</h2>
+    <h2 class="sec-title">3. Cloudflare’s query limits</h2>
     <p class="text">Consider an agent that needs to scan and join 10 GB of Parquet files in R2. Every option available on Cloudflare today hits a limit.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -347,7 +345,7 @@
   </section>
 
   <section id="agent-workflow" class="sec">
-    <h2 class="sec-title">5. Example agent workflow</h2>
+    <h2 class="sec-title">5. Investigating churn</h2>
     <p class="text">Consider an agent investigating why enterprise churn spiked in Q4. The orchestrator drafts four hypotheses, opens an isolated fork of one snapshot for each, and reconciles the results into one answer. When the work finishes, the forks expire automatically.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -357,12 +355,8 @@
     <p class="note" id="prototype">Fork primitives run today in the <a href="https://github.com/willium/cf-analytics#run-the-prototype">local prototype</a> inside a single DuckDB process. Per-fork compute and the Worker binding are still proposals.</p>
   </section>
 
-  <div class="part" id="under-the-hood">
-    <h2 class="part-title">How it works under the hood</h2>
-  </div>
-
   <section id="why-now" class="sec">
-    <h2 class="sec-title">6. Why build this now</h2>
+    <h2 class="sec-title">6. Why now</h2>
     <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has most of the stack; only the native engine and fork layer are missing.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -448,7 +442,7 @@
   </section>
 
   <section id="protocol-scale" class="sec">
-    <h2 class="sec-title" id="architecture">8. Client access and scale-out</h2>
+    <h2 class="sec-title" id="architecture">8. SQL access and scaling</h2>
     <p class="text"><strong>Access (Quack-style):</strong> Clients send SQL over HTTPS to a scoped DuckDB instance, while the Cloudflare edge handles TLS and authentication.</p>
     <p class="text"><strong>Fan-out (Scales-style):</strong> When a query is too large for a single Container, a coordinator splits the plan across stateless Containers that exchange intermediate files through R2. This depends on the release and license of Scales.</p>
     <figure class="figure">

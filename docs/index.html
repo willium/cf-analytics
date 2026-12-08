@@ -363,12 +363,51 @@
 
   <section id="why-now" class="sec">
     <h2 class="sec-title">6. Why build this now</h2>
-    <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has R2 storage, an Iceberg catalog, and Containers. Adding a native DuckDB engine and zero-copy forks completes the stack.</p>
-    <figure class="figure">
-      <div class="svg-wrap">
-        <svg id="stack-diagram" viewBox="12 0 1040 332" role="group" aria-label="Five layers comparing open technology, current Cloudflare products, and proposed additions"></svg>
-      </div>
-    </figure>
+    <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has most of the stack; only the native engine and fork layer are missing.</p>
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th>Open tech</th>
+            <th>Cloudflare today</th>
+            <th>Proposed</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Access</td>
+            <td>Quack (HTTP)</td>
+            <td>Worker bindings, MCP</td>
+            <td>Scoped DuckDB binding and Quack endpoint</td>
+          </tr>
+          <tr>
+            <td>Engine</td>
+            <td>DuckDB</td>
+            <td>SQLite, DuckDB-Wasm</td>
+            <td>Native DuckDB per agent</td>
+          </tr>
+          <tr>
+            <td>Scale-out</td>
+            <td>DuckDB Scales</td>
+            <td>Containers, Basin SQL</td>
+            <td>Container fan-out over R2</td>
+          </tr>
+          <tr>
+            <td>Catalog</td>
+            <td>Iceberg, DuckLake</td>
+            <td>Basin Catalog (no branches)</td>
+            <td>Expiring forks pinned to a snapshot</td>
+          </tr>
+          <tr>
+            <td>Storage</td>
+            <td>Parquet</td>
+            <td>R2</td>
+            <td>No change</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section id="table-formats" class="sec">
@@ -630,49 +669,6 @@
   ]);
   card(wfSvg, 760, 178, 260, 72, 'Automatic cleanup', 'All 4 forks expire at TTL', 'card-muted');
   el('text', { class: 't-s', x: 774, y: 235 }, wfSvg, 'Optional: save h2 table to parent');
-
-  // Visual 6: Technology stack
-  const stackSvg = document.getElementById('stack-diagram');
-
-  const cols = [
-    { x: 162, w: 282, title: 'Open technology', cls: 'card', tcls: 'ztxt-slate' },
-    { x: 456, w: 282, title: 'On Cloudflare today', cls: 'card-cf', tcls: 'ztxt-slate' },
-    { x: 750, w: 284, title: 'Proposed', cls: 'card-prop', tcls: 'ztxt-cf' }
-  ];
-  for (const c of cols) el('text', { class: c.tcls, x: c.x + 2, y: 22 }, stackSvg, c.title);
-
-  const layers = [
-    ['Access', 'How code reaches it',
-      ['Quack', 'HTTP protocol for DuckDB (May 2026)'],
-      ['Worker bindings and MCP', 'Basin SQL has REST only, no binding'],
-      ['DuckDB binding and Quack endpoint', 'Scoped per tenant or agent']],
-    ['Engine', 'What runs the query',
-      ['DuckDB', 'Native, multi-core, spills to disk'],
-      ['SQLite and DuckDB-Wasm', 'Row store; 128 MB and one thread'],
-      ['Native DuckDB per agent', 'Beside SQLite or in a Container']],
-    ['Scale-out', 'Beyond one node',
-      ['DuckDB Scales', 'Distributed plans (Dec 2026, Athena only)'],
-      ['Containers and Basin SQL', '4 vCPU, 12 GiB; read-only scans'],
-      ['Container fan-out over R2', 'Same SQL from one node to many']],
-    ['Catalog', 'Which files are the table',
-      ['Iceberg and DuckLake 1.0', 'Snapshots and multi-table commits'],
-      ['Basin Catalog', 'Iceberg REST, GA, no branches'],
-      ['Forks pinned to a snapshot', 'Expiry, spend cap, optional promote']],
-    ['Storage', 'Where the bytes live',
-      ['Parquet', 'Columnar files any engine can read'],
-      ['R2', 'No egress fees'],
-      ['No change', 'Tables stay readable by other engines']]
-  ];
-
-  layers.forEach(([name, sub, ...cells], i) => {
-    const y = 34 + i * 58;
-    el('text', { class: 't-h', x: 18, y: y + 23 }, stackSvg, name);
-    el('text', { class: 't-s', x: 18, y: y + 40 }, stackSvg, sub);
-    cells.forEach(([title, text], j) => {
-      const cls = j === 2 && i === layers.length - 1 ? 'card-muted' : cols[j].cls;
-      card(stackSvg, cols[j].x, y, cols[j].w, 50, title, text, cls);
-    });
-  });
 
   // Visual 8: Quack + Scales architecture
   const archSvg = document.getElementById('arch-diagram');

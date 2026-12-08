@@ -206,13 +206,13 @@
   <section class="sec">
     <h2 class="sec-title">What?</h2>
     <p class="text">Cloudflare should run native DuckDB next to R2 so AI agents can scan, join, and analyze large datasets. Each agent gets a temporary, zero-copy fork of the data to test ideas in parallel without changing shared tables.</p>
-    <p class="text">Agents on Cloudflare already have Workers for compute, Durable Objects for state, and R2 for storage, but no built-in way to run analytical queries. Native DuckDB fills that gap and completes Cloudflare's infrastructure for agents. As a side benefit, it keeps agent workloads and data on Cloudflare instead of moving them to external warehouses.</p>
+    <p class="text">Agents on Cloudflare already have Workers for compute, Durable Objects for state, and R2 for storage. Native DuckDB would give them a built-in way to run analytical queries and keep both the work and the data on Cloudflare.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
     <p class="text">Cloudflare has primitives for state (D1 and Durable Objects) and telemetry (Analytics Engine), but it lacks analytical compute over Parquet and Iceberg tables in R2.</p>
-    <p class="text">Data warehouses were designed under the assumption that analysts are human and can share a single cluster. As agents do more analytics themselves, the workload changes into hundreds of short, isolated queries running at once rather than a few BI queries. This matches how Cloudflare already sells compute: fast startup and free when idle.</p>
+    <p class="text">Data warehouses were built for human analysts sharing a cluster. As agents do more of the analysis, the workload shifts from a few BI queries to hundreds of short, isolated queries running at once. That fits Cloudflare's compute model of fast startup and no charges while idle.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="platform-diagram" viewBox="12 0 1040 204" role="group" aria-label="Cloudflare platform map showing state, telemetry, and proposed analytical data primitives alongside forkable code, state, and proposed data primitives for agents"></svg>
@@ -222,7 +222,7 @@
 
   <section id="opportunity" class="sec">
     <h2 class="sec-title">1. Most analytical work fits on one machine</h2>
-    <p class="text">Data warehouses bundle storage and compute into one system. Lakehouses separated the storage layer using Parquet files and Iceberg or Delta catalogs, but they kept cluster engines built for petabyte jobs. In practice, <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical workloads fit on a single machine</a>.</p>
+    <p class="text">Data warehouses bundle storage and compute into one system. Lakehouses separated storage using Parquet files and Iceberg or Delta catalogs, but kept cluster engines built for petabyte jobs. In practice, <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical workloads fit on a single machine</a>.</p>
     <p class="text">DuckDB runs these workloads in one process, and <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">Amazon Athena now offers a preview powered by it</a>. Cloudflare could host DuckDB compute with little to no setup, integrated directly with R2.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -233,7 +233,7 @@
 
   <section id="shape-mismatch" class="sec">
     <h2 class="sec-title">2. Agents run hundreds of short queries at once</h2>
-    <p class="text">Consider a case where five human analysts run queries one at a time on a shared cluster. Now consider a case where those analysts delegate to 100 agents each, and those agents may delegate to other agents. Hundreds of queries run at once. Giving each agent its own DuckDB instance and a private fork of one snapshot lets them run in parallel without blocking each other. Fast queries release their compute in seconds.</p>
+    <p class="text">Consider five analysts who run queries one at a time on a shared cluster. If each delegates to 100 agents, and those agents can delegate further, hundreds of queries can run at once. With its own DuckDB instance and a private fork of the same snapshot, each agent can work without blocking the others. Fast queries release their compute in seconds.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="shape-diagram" viewBox="12 0 1040 256" role="group" aria-label="Five analysts share one warehouse. The same team can launch 500 agents, each with its own DuckDB instance and completion time."></svg>
@@ -287,7 +287,7 @@
   <section id="comparison" class="sec">
     <h2 class="sec-title">4. External platforms add vendor or lifecycle overhead</h2>
     <p class="text">Moving analytical work outside Cloudflare requires a trade-off between setup overhead, per-agent isolation, and managing another vendor.</p>
-    <p class="text">MotherDuck is the closest existing option. It runs isolated DuckDB instances that start in about 100 ms, reads from S3 and R2, and supports zero-copy clones with <code>CREATE DATABASE ... FROM</code>. This proposal differs by placing the engine behind a Worker binding in your own account, adding automatic expiry and spend caps to every fork, and using Containers for scale-out.</p>
+    <p class="text">MotherDuck is the closest existing option. It runs isolated DuckDB instances that start in about 100 ms, reads from S3 and R2, and supports zero-copy clones with <code>CREATE DATABASE ... FROM</code>. The proposal puts DuckDB behind a Worker binding in your own account, with automatic expiry and a spend cap for each fork. Large queries could fan out across Containers.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="map-diagram" viewBox="12 0 1040 372" role="group" aria-label="Positioning map comparing data size per query against number of isolated engines running at once"></svg>
@@ -347,7 +347,7 @@
 
   <section id="agent-workflow" class="sec">
     <h2 class="sec-title">5. How an agent uses disposable forks</h2>
-    <p class="text">Consider an agent investigating why enterprise churn spiked in Q4. The orchestrator drafts four hypotheses, opens an isolated fork of one snapshot for each, and reconciles the results into one answer. When the work finishes, the forks expire automatically.</p>
+    <p class="text">Consider an agent investigating why enterprise churn spiked in Q4. The orchestrator drafts four hypotheses, tests each in an isolated fork of the same snapshot, and combines the results into one answer. The forks expire automatically.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="workflow-diagram" viewBox="12 0 1040 286" role="group" aria-label="Agent receives a churn question, generates four hypotheses, runs each in an isolated DuckDB fork against one snapshot, and reconciles the results into a single answer"></svg>
@@ -362,7 +362,7 @@
 
   <section id="why-now" class="sec">
     <h2 class="sec-title">6. Cloudflare already has most of the stack</h2>
-    <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has most of the stack; only the native engine and fork layer are missing.</p>
+    <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has most of the stack. The missing pieces are the native engine and the fork layer.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>

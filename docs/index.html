@@ -373,7 +373,7 @@
 
   <section id="table-formats" class="sec">
     <h2 class="sec-title">7. Table formats and catalogs</h2>
-    <p class="text">Zero-copy forks rely on the table catalog to map snapshots to Parquet files in R2. Project Nessie adds catalog-wide branches on top of Iceberg, while DuckLake stores metadata directly in a SQL database.</p>
+    <p class="text">A zero-copy fork points to a catalog snapshot and reads the same Parquet files in R2.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>
@@ -381,27 +381,27 @@
             <th>Format or catalog</th>
             <th>Metadata location</th>
             <th>Strengths</th>
-            <th>Fit on Cloudflare</th>
+            <th>Trade-offs</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><a href="https://developers.cloudflare.com/basin-catalog/">Iceberg (Basin Catalog)</a></td>
-            <td>JSON manifests in R2.</td>
-            <td>Open standard that is generally available on Cloudflare.</td>
-            <td><strong>Start here.</strong> Small writes require compaction.</td>
+            <td>JSON manifests in R2</td>
+            <td>Open standard. Already GA on Cloudflare and readable by external engines.</td>
+            <td>Frequent small writes create tiny files that need compaction.</td>
           </tr>
           <tr>
             <td><a href="https://projectnessie.org/guides/about/">Project Nessie</a></td>
-            <td>Versioned catalog over Iceberg.</td>
-            <td>Git-style branches and multi-table commits.</td>
-            <td><strong>Reference only.</strong> Does not include expiry or spend caps.</td>
+            <td>Versioned catalog over Iceberg</td>
+            <td>Git-style catalog branches and multi-table commits.</td>
+            <td>Built for human branches. Lacks automatic expiry and spend caps.</td>
           </tr>
           <tr class="highlight">
             <td><a href="https://ducklake.select/">DuckLake</a></td>
-            <td>Rows in a SQL database.</td>
-            <td>Multi-table ACID transactions and small-write inlining.</td>
-            <td><strong>Target format.</strong> Uses SQL lookups instead of file walks. Branching is on the roadmap.</td>
+            <td>Rows in a SQL database</td>
+            <td>Fast SQL lookups, multi-table ACID commits, and small-write inlining.</td>
+            <td>Native branching is still on the 2.0 roadmap. Needs a durable SQL host.</td>
           </tr>
         </tbody>
       </table>

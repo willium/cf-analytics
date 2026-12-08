@@ -95,6 +95,7 @@
   .part { margin: 56px 0 28px; padding-top: 20px; border-top: 1px solid var(--border); }
   .part-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
   .sec-title { margin: 0 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .subsec-title { margin: 20px 0 8px; font-size: 16px; font-weight: 700; }
 
   /* Diagrams */
   .figure { margin: 14px 0 0; }
@@ -167,6 +168,10 @@
   table.cmp tbody tr:last-child td { border-bottom: 0; }
   table.cmp tbody tr.highlight { background: var(--cf-soft); }
   table.cmp td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  table.cmp.duckdb-cmp { min-width: 600px; }
+  table.duckdb-cmp tbody th { font-weight: 400; }
+  table.duckdb-cmp tbody tr:last-child th { border-bottom: 0; }
+  table.duckdb-cmp .proposed { background: var(--cf-soft); }
 
   /* Notes */
   .note { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-3); }
@@ -205,14 +210,12 @@
 
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Cloudflare should run native DuckDB next to R2 so AI agents can scan, join, and analyze large datasets. Each agent gets a temporary, zero-copy fork of the data to test ideas in parallel without changing shared tables.</p>
-    <p class="text">Agents on Cloudflare already have Workers for compute, Durable Objects for state, and R2 for storage. Native DuckDB would give them a built-in way to run analytical queries and keep both the work and the data on Cloudflare.</p>
+    <p class="text">Cloudflare should give each agent a native DuckDB instance next to R2 and a temporary, writable zero-copy fork of a shared snapshot.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <p class="text">Cloudflare has primitives for state (D1 and Durable Objects) and telemetry (Analytics Engine), but it lacks analytical compute over Parquet and Iceberg tables in R2.</p>
-    <p class="text">Data warehouses were built for human analysts sharing a cluster. As agents do more of the analysis, the workload shifts from a few BI queries to hundreds of short, isolated queries running at once. That fits Cloudflare's compute model of fast startup and no charges while idle.</p>
+    <p class="text">Consider an agent that tries ten ways to clean the same table. It should be able to run all ten at once, compare the results, and discard the nine it doesn't need.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="platform-diagram" viewBox="12 0 1040 204" role="group" aria-label="Cloudflare platform map showing state, telemetry, and proposed analytical data primitives alongside forkable code, state, and proposed data primitives for agents"></svg>
@@ -242,46 +245,61 @@
   </section>
 
   <section id="the-wall" class="sec">
-    <h2 class="sec-title">3. Current Cloudflare options hit hard limits</h2>
-    <p class="text">Consider an agent that needs to scan and join 10 GB of Parquet files in R2. Every option available on Cloudflare today hits a limit.</p>
-    <div class="table-wrap">
-      <table class="cmp">
-        <thead>
-          <tr>
-            <th>Option</th>
-            <th>Memory &amp; threads</th>
-            <th>Disk spill</th>
-            <th>Result on a 10 GB R2 join</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>SQLite in Durable Objects</td>
-            <td>Single-threaded; 10 GB DB cap</td>
-            <td>Local SQLite storage</td>
-            <td>Built for point lookups; full table scans are slow.</td>
-          </tr>
-          <tr>
-            <td>DuckDB-Wasm in a Worker</td>
-            <td>128 MB isolate RAM; 1 thread</td>
-            <td>None</td>
-            <td>Runs out of memory on large joins.</td>
-          </tr>
-          <tr>
-            <td>External warehouse</td>
-            <td>Remote cluster</td>
-            <td>Remote</td>
-            <td>Requires separate compute, credentials, and billing outside Cloudflare.</td>
-          </tr>
-          <tr class="highlight">
-            <td>Native DuckDB (proposed)</td>
-            <td>Multi-core; GBs of RAM</td>
-            <td>Local disk</td>
-            <td>Reads directly from R2 in parallel with expiring zero-copy forks.</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <h2 class="sec-title">3. What you can run on Cloudflare today</h2>
+    <p class="text"><a href="https://developers.cloudflare.com/basin-sql/reference/limitations-best-practices/">Basin SQL</a> can query Iceberg tables in R2, but it is read-only. If you want DuckDB, you run the engine yourself.</p>
+    <section aria-labelledby="duckdb-workarounds">
+      <h3 class="subsec-title" id="duckdb-workarounds">DuckDB today and in this proposal</h3>
+      <div class="table-wrap">
+        <table class="cmp duckdb-cmp" aria-labelledby="duckdb-workarounds">
+          <thead>
+            <tr>
+              <th scope="col">Capability</th>
+              <th scope="col">DuckDB-Wasm in a Worker</th>
+              <th scope="col">DuckDB in a Container</th>
+              <th scope="col" class="proposed">Proposed DuckDB binding</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Execution</th>
+              <td>WebAssembly</td>
+              <td>Native</td>
+              <td class="proposed">Native</td>
+            </tr>
+            <tr>
+              <th scope="row">Memory and disk</th>
+              <td><a href="https://developers.cloudflare.com/workers/platform/limits/#memory">128 MB shared</a>, no disk spill</td>
+              <td>More RAM, local disk spill</td>
+              <td class="proposed">Depends on runtime</td>
+            </tr>
+            <tr>
+              <th scope="row">Startup</th>
+              <td>Worker startup</td>
+              <td><a href="https://developers.cloudflare.com/containers/concepts/architecture/#cold-starts">Container cold start</a></td>
+              <td class="proposed">Fast startup is a design goal</td>
+            </tr>
+            <tr>
+              <th scope="row">SQL access</th>
+              <td>In Worker code</td>
+              <td>SQL service you run behind a Durable Object</td>
+              <td class="proposed">Worker binding</td>
+            </tr>
+            <tr>
+              <th scope="row">Writable zero-copy forks</th>
+              <td>You build them</td>
+              <td>You build them</td>
+              <td class="proposed">Built in</td>
+            </tr>
+            <tr>
+              <th scope="row">Fork expiry and spend caps</th>
+              <td>You enforce them</td>
+              <td>You enforce them</td>
+              <td class="proposed">Cloudflare enforces them</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </section>
 
   <section id="comparison" class="sec">

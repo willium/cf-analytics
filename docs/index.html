@@ -233,7 +233,7 @@
 
   <section id="stack-grid" class="sec">
     <h2 class="sec-title">1. Cloudflare covers transactions and large event data, but not analysis in between</h2>
-    <p class="text">Data work splits by shape and by where the engine runs. Transactional work reads and updates one record at a time. Analytical work scans and aggregates many rows. Unstructured work stores and searches files, text, and embeddings. The engine can run inside the object that owns the data, as a managed database, or directly over files in object storage.</p>
+    <p class="text">Data work splits two ways: by shape (transactional, analytical, unstructured) and by where the engine runs (inside the object, as a managed database, or over files in object storage).</p>
     <p class="text">Every <a href="https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/">Durable Object has SQLite</a> for transactions, and <a href="https://developers.cloudflare.com/basin/">Basin</a> handles event data of any size in R2. Nothing gives an object its own analytical engine.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -245,7 +245,7 @@
 
   <section id="market-map" class="sec">
     <h2 class="sec-title">2. Other platforms cover every layer, but with engines built for clusters</h2>
-    <p class="text">The market splits into four categories. They differ in where the data lives and what runs the query, and each one costs an agent something.</p>
+    <p class="text">The market splits into four. They differ in where the data lives, and what runs the query. Each one costs an agent something.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>
@@ -303,7 +303,7 @@
       </table>
     </div>
     <p class="note">Dogbase is Datadog's analytical database for agents. It is in early access, and Datadog has not published how it stores data or runs queries.</p>
-    <p class="text" style="margin-top: 20px;">A data platform has eight layers, from ingestion to dashboards. Snowflake, Databricks, and AWS cover all of them with engines sized for a few large jobs. MotherDuck covers most of them with one DuckDB instance per user. Cloudflare covers storage, catalog, streaming ingestion, and large scans.</p>
+    <p class="text" style="margin-top: 20px;">A platform has eight layers, ingestion to dashboards. Snowflake, Databricks, and AWS cover all eight with engines sized for a few large jobs. MotherDuck covers most with one DuckDB per user. Cloudflare covers storage, catalog, streaming ingestion, and large scans.</p>
     <div class="table-wrap">
       <table class="cmp wide">
         <thead>
@@ -398,7 +398,7 @@
 
   <section id="gaps" class="sec">
     <h2 class="sec-title">3. Five gaps remain, and analytical compute comes first</h2>
-    <p class="text">Engine first. Two of the other gaps build on it. A batch job is a Worker step that runs DuckDB over Parquet. A dashboard is a Worker that queries a fork. The other two gaps (Postgres and search) are separate products.</p>
+    <p class="text">Engine first: batch jobs and dashboards both run on it. Postgres and search are separate products.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>
@@ -412,37 +412,89 @@
         <tbody>
           <tr class="highlight">
             <td>1. Analytical compute per agent</td>
-            <td>DuckDB-Wasm in a 128 MB Worker, or a Container you operate. pandas in a Sandbox has no disk spill and no shared tables.</td>
-            <td>Native DuckDB behind a Worker binding, with expiring forks. The rest of this page.</td>
+            <td>DuckDB-Wasm in a 128 MB Worker, or a Container you run. pandas in a Sandbox: no disk spill, no shared tables.</td>
+            <td>Native DuckDB binding with expiring forks. Rest of this page.</td>
             <td>MotherDuck, DuckDB on Modal</td>
           </tr>
           <tr>
             <td>2. Batch ELT and transforms</td>
-            <td>Basin Pipelines streams events into Iceberg with SQL transforms. <a href="https://developers.cloudflare.com/workers/platform/storage-options/#basin-pipelines">Aggregation during ingestion is listed as future work</a>. Basin SQL cannot write.</td>
-            <td>Scheduled jobs whose steps are Workers and Workflows. Each step attaches Parquet with DuckDB and commits through the catalog.</td>
+            <td>Pipelines: streaming events, stateless SQL. Basin SQL: read-only.</td>
+            <td>Scheduled jobs with Workers and Workflows as steps. DuckDB reads Parquet and commits through the catalog.</td>
             <td>MotherDuck Flights, dlt, Fivetran</td>
           </tr>
           <tr>
             <td>3. Postgres-class database</td>
-            <td>D1 is SQLite with a <a href="https://developers.cloudflare.com/d1/platform/limits/">10 GB limit per database</a>. Postgres runs at another host, reached through Hyperdrive.</td>
-            <td>A native Postgres service with storage separated from compute.</td>
+            <td>D1: SQLite, <a href="https://developers.cloudflare.com/d1/platform/limits/">10 GB per database</a>. Postgres: another host, through Hyperdrive.</td>
+            <td>Native Postgres, storage separate from compute.</td>
             <td>Lakebase, Snowflake Postgres, Neon, PlanetScale</td>
           </tr>
           <tr>
             <td>4. Dashboards and data apps</td>
-            <td>None. Workers can host an app, but nothing connects it to governed tables.</td>
-            <td>A generated app that is a Worker bound to a fork, shared inside an organization.</td>
+            <td>None. Workers host apps, but nothing binds them to governed tables.</td>
+            <td>Generated app: a Worker bound to a fork, shared in an org.</td>
             <td>MotherDuck Dives, Hex, marimo</td>
           </tr>
           <tr>
             <td>5. Search on object storage</td>
-            <td>Vectorize holds up to 10 million vectors per index. AI Search adds hybrid search over R2 files.</td>
-            <td>Vector and full-text indexes stored in R2, with one namespace per tenant.</td>
+            <td>Vectorize: 10 million vectors per index. AI Search: hybrid search over R2 files.</td>
+            <td>Vector and full-text indexes in R2, one namespace per tenant.</td>
             <td>turbopuffer, Databricks Vector Search, S3 Vectors</td>
           </tr>
         </tbody>
       </table>
     </div>
+    <section aria-labelledby="pipelines-coverage">
+      <h3 class="subsec-title" id="pipelines-coverage">Gap 2 in detail: what Basin Pipelines covers</h3>
+      <p class="text">Pipelines ingests events that an app or Cloudflare emits. No pull, and no changes after data lands.</p>
+      <div class="table-wrap">
+        <table class="cmp duckdb-cmp" aria-labelledby="pipelines-coverage">
+          <thead>
+            <tr>
+              <th scope="col">Capability</th>
+              <th scope="col">Basin Pipelines today</th>
+              <th scope="col">Missing</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Sources</th>
+              <td>HTTP endpoint, Worker binding, <a href="https://developers.cloudflare.com/basin-pipelines/streams/logpush/">Logpush</a>. All push.</td>
+              <td>Pull from databases, SaaS APIs, files. Postgres change capture.</td>
+            </tr>
+            <tr>
+              <th scope="row">Loading</th>
+              <td>Events as they arrive.</td>
+              <td>Initial copy, scheduled batches, backfills.</td>
+            </tr>
+            <tr>
+              <th scope="row">Row changes</th>
+              <td>Inserts only.</td>
+              <td>Updates, deletes, primary-key changes.</td>
+            </tr>
+            <tr>
+              <th scope="row">Transforms</th>
+              <td>Stateless SQL: filter, reshape, unnest, cast, compute. One stream fans out to several tables.</td>
+              <td>Aggregations, joins, windows (<a href="https://developers.cloudflare.com/basin-pipelines/platform/pricing/">future work</a>). Transforms after load.</td>
+            </tr>
+            <tr>
+              <th scope="row">Schema changes</th>
+              <td>Schema and SQL fixed at creation. A change means delete and recreate.</td>
+              <td>Schema evolution that follows the source.</td>
+            </tr>
+            <tr>
+              <th scope="row">Sinks</th>
+              <td>JSON or Parquet in R2, Iceberg through Basin Catalog. Exactly-once.</td>
+              <td>Nothing. Basin Catalog already compacts.</td>
+            </tr>
+            <tr>
+              <th scope="row">Scale</th>
+              <td>1 GB/s per stream. <a href="https://developers.cloudflare.com/basin-pipelines/platform/limits/">20 streams, pipelines, and sinks</a> per account.</td>
+              <td>A pipeline per tenant or agent.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </section>
 
   <div class="part" id="analytical-compute">

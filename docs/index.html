@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data Work on Cloudflare</title>
-<meta name="description" content="Native DuckDB with disposable zero-copy forks for AI agents on Cloudflare, compared to warehouses, data lakes, local DuckDB, and MotherDuck.">
+<meta name="description" content="A map of the data stack on Cloudflare, how it compares to the rest of the market, and the largest gap: native DuckDB with disposable zero-copy forks for AI agents.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.5 22H9.2a5.2 5.2 0 0 1-.8-10.3A7 7 0 0 1 21.8 10a4.8 4.8 0 0 1 1.7 12Z' fill='%23F6821F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -169,9 +169,12 @@
   table.cmp tbody tr.highlight { background: var(--cf-soft); }
   table.cmp td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
   table.cmp.duckdb-cmp { min-width: 600px; }
-  table.duckdb-cmp tbody th { font-weight: 400; }
+  table.duckdb-cmp tbody th { font-weight: 600; color: var(--ink); }
   table.duckdb-cmp tbody tr:last-child th { border-bottom: 0; }
   table.duckdb-cmp .proposed { background: var(--cf-soft); }
+  table.cmp.wide { min-width: 1040px; }
+  table.cmp .cf-col { background: var(--cf-soft); }
+  table.cmp .gap { font-weight: 600; color: var(--cf-deep); }
 
   /* Notes */
   .note { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-3); }
@@ -210,7 +213,8 @@
 
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Cloudflare should give each agent a native DuckDB instance next to R2 and a temporary, writable zero-copy fork of a shared snapshot.</p>
+    <p class="text">This page maps the data stack on Cloudflare: what each product is for, how it compares to the rest of the market, and what is missing.</p>
+    <p class="text">The largest gap is analytical compute. Cloudflare should give each agent a native DuckDB instance next to R2 and a temporary, writable zero-copy fork of a shared snapshot.</p>
   </section>
 
   <section class="sec">
@@ -223,10 +227,233 @@
     </figure>
   </section>
 
+  <div class="part" id="the-stack">
+    <h2 class="part-title">The stack</h2>
+  </div>
+
+  <section id="stack-grid" class="sec">
+    <h2 class="sec-title">1. Cloudflare covers transactions and large event data, but not analysis in between</h2>
+    <p class="text">Data work splits by shape and by where the engine runs. Transactional work reads and updates one record at a time. Analytical work scans and aggregates many rows. Unstructured work stores and searches files, text, and embeddings. The engine can run inside the object that owns the data, as a managed database, or directly over files in object storage.</p>
+    <p class="text">Every <a href="https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/">Durable Object has SQLite</a> for transactions, and <a href="https://developers.cloudflare.com/basin/">Basin</a> handles event data of any size in R2. Nothing gives an object its own analytical engine.</p>
+    <figure class="figure">
+      <div class="svg-wrap">
+        <svg id="grid-diagram" viewBox="12 0 1040 372" role="group" aria-label="Grid of Cloudflare data products by workload shape (transactional, analytical, unstructured) and by where the engine runs (inside the object, managed database, on object storage). Native DuckDB inside the object is proposed. Native Postgres and Postgres on object storage are gaps."></svg>
+      </div>
+    </figure>
+    <p class="note">Dashed orange cells are proposed here. Dashed gray cells are not offered today.</p>
+  </section>
+
+  <section id="market-map" class="sec">
+    <h2 class="sec-title">2. Other platforms cover every layer, but with engines built for clusters</h2>
+    <p class="text">The market splits into four categories. They differ in where the data lives and what runs the query, and each one costs an agent something.</p>
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Examples</th>
+            <th>Where the data lives</th>
+            <th>What runs the query</th>
+            <th>Best at</th>
+            <th>What an agent gives up</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Real-time OLAP</td>
+            <td>ClickHouse, Pinot, StarRocks, <a href="https://dogbase.datadoghq.com/">Dogbase</a></td>
+            <td>The engine's own format</td>
+            <td>An always-on cluster</td>
+            <td>Fast aggregates over fresh events</td>
+            <td>Someone has to run the cluster, and the data stays in its format.</td>
+          </tr>
+          <tr>
+            <td>Cloud warehouses</td>
+            <td>Snowflake, BigQuery, Redshift</td>
+            <td>The vendor's storage</td>
+            <td>A shared warehouse</td>
+            <td>BI for a team of people</td>
+            <td>Data is loaded in first, and idle warehouses still bill.</td>
+          </tr>
+          <tr>
+            <td>Open lakehouses</td>
+            <td>Databricks, Athena, Trino</td>
+            <td>Open tables in object storage</td>
+            <td>Clusters or serverless SQL</td>
+            <td>Petabyte batch jobs</td>
+            <td>Heavy setup, and no workspace that lasts between steps.</td>
+          </tr>
+          <tr>
+            <td>Managed DuckDB</td>
+            <td>MotherDuck</td>
+            <td>Its own storage, or your bucket</td>
+            <td>One DuckDB per user</td>
+            <td>Interactive analysis on small and medium data</td>
+            <td>A second vendor and a second set of credentials.</td>
+          </tr>
+          <tr class="highlight">
+            <td>Cloudflare (proposed)</td>
+            <td>Basin and native DuckDB</td>
+            <td>Open tables in R2</td>
+            <td>One DuckDB per agent, and Basin SQL for large scans</td>
+            <td>Many short analyses at once</td>
+            <td>Not built yet. Petabyte joins come later.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Dogbase is Datadog's analytical database for agents. It is in early access, and Datadog has not published how it stores data or runs queries.</p>
+    <p class="text" style="margin-top: 20px;">A data platform has eight layers, from ingestion to dashboards. Snowflake, Databricks, and AWS cover all of them with engines sized for a few large jobs. MotherDuck covers most of them with one DuckDB instance per user. Cloudflare covers storage, catalog, streaming ingestion, and large scans.</p>
+    <div class="table-wrap">
+      <table class="cmp wide">
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th class="cf-col">Cloudflare today</th>
+            <th>MotherDuck</th>
+            <th>Snowflake</th>
+            <th>Databricks</th>
+            <th>AWS</th>
+            <th>ClickHouse</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Ingestion and ELT</td>
+            <td class="cf-col"><a href="https://developers.cloudflare.com/basin-pipelines/">Basin Pipelines</a> (streaming), <a href="https://developers.cloudflare.com/k2/">K2</a>, Queues</td>
+            <td><a href="https://motherduck.com/product/flights/">Flights</a> (scheduled Python)</td>
+            <td>Snowpipe, Openflow</td>
+            <td>Lakeflow</td>
+            <td>Glue, Firehose</td>
+            <td>ClickPipes</td>
+          </tr>
+          <tr>
+            <td>Storage and table format</td>
+            <td class="cf-col">R2, Iceberg</td>
+            <td>Managed storage, DuckLake</td>
+            <td>Managed tables, Iceberg</td>
+            <td>Delta, Iceberg</td>
+            <td>S3, S3 Tables</td>
+            <td>MergeTree, reads Iceberg</td>
+          </tr>
+          <tr>
+            <td>Catalog</td>
+            <td class="cf-col"><a href="https://developers.cloudflare.com/basin-catalog/">Basin Catalog</a></td>
+            <td>DuckLake</td>
+            <td>Horizon, Open Catalog</td>
+            <td>Unity Catalog</td>
+            <td>Glue Data Catalog</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td>Engine for large scans</td>
+            <td class="cf-col"><a href="https://developers.cloudflare.com/basin-sql/">Basin SQL</a> (read-only)</td>
+            <td>Larger single nodes</td>
+            <td>Virtual warehouses</td>
+            <td>Spark, serverless SQL</td>
+            <td>Athena, Redshift, EMR</td>
+            <td>ClickHouse Cloud</td>
+          </tr>
+          <tr>
+            <td>Engine per user or task</td>
+            <td class="cf-col"><span class="gap">Missing.</span> DuckDB-Wasm, or a Container you run.</td>
+            <td>One DuckDB instance per user</td>
+            <td>—</td>
+            <td>—</td>
+            <td>Athena DuckDB preview, scoped to one query</td>
+            <td>chDB, embedded and self-hosted</td>
+          </tr>
+          <tr>
+            <td>Transactional database</td>
+            <td class="cf-col">Durable Object SQLite, <a href="https://developers.cloudflare.com/d1/">D1</a>. Postgres through <a href="https://developers.cloudflare.com/hyperdrive/">Hyperdrive</a> and partners.</td>
+            <td>—</td>
+            <td>Snowflake Postgres</td>
+            <td><a href="https://www.databricks.com/product/lakebase">Lakebase</a></td>
+            <td>Aurora, RDS, DynamoDB</td>
+            <td>Managed Postgres</td>
+          </tr>
+          <tr>
+            <td>Search and vectors</td>
+            <td class="cf-col"><a href="https://developers.cloudflare.com/vectorize/">Vectorize</a>, <a href="https://developers.cloudflare.com/ai-search/">AI Search</a></td>
+            <td>—</td>
+            <td>Cortex Search</td>
+            <td>Vector Search</td>
+            <td>OpenSearch, S3 Vectors</td>
+            <td>Vector and text indexes</td>
+          </tr>
+          <tr>
+            <td>Dashboards and data apps</td>
+            <td class="cf-col"><span class="gap">Missing.</span></td>
+            <td><a href="https://motherduck.com/product/dives/">Dives</a></td>
+            <td>Streamlit, Snowsight</td>
+            <td>AI/BI dashboards, Genie</td>
+            <td>QuickSight</td>
+            <td>Partners</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Independent tools fill single layers: dlt and Fivetran for ingestion, <a href="https://turbopuffer.com/">turbopuffer</a> for search on object storage, Hex and marimo for notebooks and data apps, and Modal for sandboxes that run DuckDB.</p>
+  </section>
+
+  <section id="gaps" class="sec">
+    <h2 class="sec-title">3. Five gaps remain, and analytical compute comes first</h2>
+    <p class="text">Engine first. Two of the other gaps build on it. A batch job is a Worker step that runs DuckDB over Parquet. A dashboard is a Worker that queries a fork. The other two gaps (Postgres and search) are separate products.</p>
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th>Gap</th>
+            <th>Cloudflare today</th>
+            <th>What would close it</th>
+            <th>Closest comparison</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="highlight">
+            <td>1. Analytical compute per agent</td>
+            <td>DuckDB-Wasm in a 128 MB Worker, or a Container you operate. pandas in a Sandbox has no disk spill and no shared tables.</td>
+            <td>Native DuckDB behind a Worker binding, with expiring forks. The rest of this page.</td>
+            <td>MotherDuck, DuckDB on Modal</td>
+          </tr>
+          <tr>
+            <td>2. Batch ELT and transforms</td>
+            <td>Basin Pipelines streams events into Iceberg with SQL transforms. <a href="https://developers.cloudflare.com/workers/platform/storage-options/#basin-pipelines">Aggregation during ingestion is listed as future work</a>. Basin SQL cannot write.</td>
+            <td>Scheduled jobs whose steps are Workers and Workflows. Each step attaches Parquet with DuckDB and commits through the catalog.</td>
+            <td>MotherDuck Flights, dlt, Fivetran</td>
+          </tr>
+          <tr>
+            <td>3. Postgres-class database</td>
+            <td>D1 is SQLite with a <a href="https://developers.cloudflare.com/d1/platform/limits/">10 GB limit per database</a>. Postgres runs at another host, reached through Hyperdrive.</td>
+            <td>A native Postgres service with storage separated from compute.</td>
+            <td>Lakebase, Snowflake Postgres, Neon, PlanetScale</td>
+          </tr>
+          <tr>
+            <td>4. Dashboards and data apps</td>
+            <td>None. Workers can host an app, but nothing connects it to governed tables.</td>
+            <td>A generated app that is a Worker bound to a fork, shared inside an organization.</td>
+            <td>MotherDuck Dives, Hex, marimo</td>
+          </tr>
+          <tr>
+            <td>5. Search on object storage</td>
+            <td>Vectorize holds up to 10 million vectors per index. AI Search adds hybrid search over R2 files.</td>
+            <td>Vector and full-text indexes stored in R2, with one namespace per tenant.</td>
+            <td>turbopuffer, Databricks Vector Search, S3 Vectors</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="part" id="analytical-compute">
+    <h2 class="part-title">Analytical compute</h2>
+  </div>
+
   <section id="opportunity" class="sec">
-    <h2 class="sec-title">1. Most analytical work fits on one machine</h2>
+    <h2 class="sec-title">4. Most analytical work fits on one machine</h2>
     <p class="text">Data warehouses bundle storage and compute into one system. Lakehouses separated storage using Parquet files and Iceberg or Delta catalogs, but kept cluster engines built for petabyte jobs. In practice, <a href="https://motherduck.com/blog/big-data-is-dead/">most analytical workloads fit on a single machine</a>.</p>
     <p class="text">DuckDB runs these workloads in one process, and <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-athena-now-powered-by-duckdb/">Amazon Athena now offers a preview powered by it</a>. Cloudflare could host DuckDB compute with little to no setup, integrated directly with R2.</p>
+    <p class="text">Petabyte aggregations are a real workload, and Basin SQL and ClickHouse already serve it. This is not targeting that first. Work that partitions cleanly fans out across Containers; rest can follow when DuckDB Scales is out.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="shift-diagram" viewBox="12 0 1040 268" role="group" aria-label="Three generations: a warehouse bundles storage and compute, a lakehouse separates storage but keeps cluster engines, and an engine per task runs many small DuckDB engines over the same tables"></svg>
@@ -235,8 +462,9 @@
   </section>
 
   <section id="shape-mismatch" class="sec">
-    <h2 class="sec-title">2. Agents run hundreds of short queries at once</h2>
-    <p class="text">Consider five analysts who run queries one at a time on a shared cluster. If each delegates to 100 agents, and those agents can delegate further, hundreds of queries can run at once. With its own DuckDB instance and a private fork of the same snapshot, each agent can work without blocking the others. Fast queries release their compute in seconds.</p>
+    <h2 class="sec-title">5. Agents run hundreds of short queries at once</h2>
+    <p class="text">Say, five analysts running queries, one at a time on a shared cluster. If they each delegate to 100 agents, and the agents can delegate too, then hundreds of queries can be running at once. Each agent has its own DuckDB instance and private fork of the same snapshot. They can work without blocking each other. Fast queries release compute in seconds.</p>
+    <p class="text">The amount of data work is growing faster than the data. Code went the same way: agents multiplied the number of pull requests, not only the size of each diff.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="shape-diagram" viewBox="12 0 1040 256" role="group" aria-label="Five analysts share one warehouse. The same team can launch 500 agents, each with its own DuckDB instance and completion time."></svg>
@@ -245,7 +473,7 @@
   </section>
 
   <section id="the-wall" class="sec">
-    <h2 class="sec-title">3. What you can run on Cloudflare today</h2>
+    <h2 class="sec-title">6. What you can run on Cloudflare today</h2>
     <p class="text"><a href="https://developers.cloudflare.com/basin-sql/reference/limitations-best-practices/">Basin SQL</a> can query Iceberg tables in R2, but it is read-only. If you want DuckDB, you run the engine yourself.</p>
     <section aria-labelledby="duckdb-workarounds">
       <h3 class="subsec-title" id="duckdb-workarounds">DuckDB today and in this proposal</h3>
@@ -276,7 +504,7 @@
               <th scope="row">Startup</th>
               <td>Worker startup</td>
               <td><a href="https://developers.cloudflare.com/containers/concepts/architecture/#cold-starts">Container cold start</a></td>
-              <td class="proposed">Fast startup is a design goal</td>
+              <td class="proposed">No Container startup for small queries. Large scans still use Containers.</td>
             </tr>
             <tr>
               <th scope="row">SQL access</th>
@@ -296,6 +524,12 @@
               <td>You enforce them</td>
               <td class="proposed">Cloudflare enforces them</td>
             </tr>
+            <tr>
+              <th scope="row">Example</th>
+              <td><a href="https://github.com/tobilg/ducklings">Ducklings</a></td>
+              <td><a href="https://github.com/tobilg/cloudflare-duckdb">DuckDB on Cloudflare Containers</a></td>
+              <td class="proposed">—</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -303,7 +537,7 @@
   </section>
 
   <section id="comparison" class="sec">
-    <h2 class="sec-title">4. External platforms add vendor or lifecycle overhead</h2>
+    <h2 class="sec-title">7. External platforms add vendor or lifecycle overhead</h2>
     <p class="text">Moving analytical work outside Cloudflare requires a trade-off between setup overhead, per-agent isolation, and managing another vendor.</p>
     <p class="text">MotherDuck is the closest existing option. It runs isolated DuckDB instances that start in about 100 ms, reads from S3 and R2, and supports zero-copy clones with <code>CREATE DATABASE ... FROM</code>. The proposal puts DuckDB behind a Worker binding in your own account, with automatic expiry and a spend cap for each fork. Large queries could fan out across Containers.</p>
     <figure class="figure">
@@ -364,7 +598,7 @@
   </section>
 
   <section id="agent-workflow" class="sec">
-    <h2 class="sec-title">5. How an agent uses disposable forks</h2>
+    <h2 class="sec-title">8. How an agent uses disposable forks</h2>
     <p class="text">Consider an agent investigating why enterprise churn spiked in Q4. The orchestrator drafts four hypotheses, tests each in an isolated fork of the same snapshot, and combines the results into one answer. The forks expire automatically.</p>
     <figure class="figure">
       <div class="svg-wrap">
@@ -379,7 +613,7 @@
   </div>
 
   <section id="why-now" class="sec">
-    <h2 class="sec-title">6. Cloudflare already has most of the stack</h2>
+    <h2 class="sec-title">9. Cloudflare already has most of the stack</h2>
     <p class="text">Releases in 2026 (DuckLake, Quack, and Scales) made DuckDB practical to host as a cloud service. Cloudflare already has most of the stack. The missing pieces are the native engine and the fork layer.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -428,7 +662,7 @@
   </section>
 
   <section id="table-formats" class="sec">
-    <h2 class="sec-title">7. Zero-copy forks depend on the table catalog</h2>
+    <h2 class="sec-title">10. Zero-copy forks depend on the table catalog</h2>
     <p class="text">Zero-copy forks rely on the table catalog to map snapshots to Parquet files in R2. Project Nessie adds catalog-wide branches on top of Iceberg, while DuckLake stores metadata directly in a SQL database.</p>
     <div class="table-wrap">
       <table class="cmp">
@@ -465,7 +699,7 @@
   </section>
 
   <section id="protocol-scale" class="sec">
-    <h2 class="sec-title" id="architecture">8. Workers connect over HTTP and large queries fan out through R2</h2>
+    <h2 class="sec-title" id="architecture">11. Workers connect over HTTP and large queries fan out through R2</h2>
     <p class="text"><strong>Access (Quack-style):</strong> Clients send SQL over HTTPS to a scoped DuckDB instance, while the Cloudflare edge handles TLS and authentication.</p>
     <p class="text"><strong>Fan-out (Scales-style):</strong> When a query is too large for a single Container, a coordinator splits the plan across stateless Containers that exchange intermediate files through R2. This depends on the release and license of Scales.</p>
     <figure class="figure">
@@ -553,6 +787,41 @@
   card(platSvg, 874, 44, 146, 126, 'Analytical data', 'Zero-copy forks', 'card-prop');
   lines(platSvg, 888, 108, ['Pinned R2', 'snapshot, TTL,', 'and spend cap.']);
   el('text', { class: 't-cf', x: 888, y: 158 }, platSvg, 'Proposed');
+
+  // Visual 0b: Stack grid (workload shape by where the engine runs)
+  const gridSvg = document.getElementById('grid-diagram');
+  const gcols = [176, 466, 756], grows = [58, 162, 266], GW = 278, GH = 92;
+  [
+    ['Transactional', 'Read and update one record'],
+    ['Analytical', 'Scan and aggregate many rows'],
+    ['Unstructured', 'Files, text, and embeddings']
+  ].forEach(([t, s], i) => {
+    el('text', { class: 't-h', x: gcols[i], y: 22 }, gridSvg, t);
+    el('text', { class: 't-s', x: gcols[i], y: 40 }, gridSvg, s);
+  });
+  [
+    ['Inside the object', ['One embedded engine', 'per agent or tenant']],
+    ['Managed database', ['A service the', 'application calls']],
+    ['On object storage', ['Open files in R2,', 'at any size']]
+  ].forEach(([t, s], i) => {
+    el('text', { class: 't-h', x: 18, y: grows[i] + 23 }, gridSvg, t);
+    lines(gridSvg, 18, grows[i] + 42, s);
+  });
+  [
+    [0, 0, 'Durable Object SQLite', 'Native, in the same thread', ['Private state for each app,', 'agent, and sub-agent.'], 'card'],
+    [0, 1, 'Native DuckDB', 'Only DuckDB-Wasm today', ['Columnar SQL over Parquet, with', 'disk spill and a fork per agent.'], 'card-prop', 'Proposed'],
+    [0, 2, 'Artifacts and Sandbox', 'Git repos and a file system', ['Working files that an agent', 'can fork.'], 'card'],
+    [1, 0, 'D1', 'SQLite, 10 GB per database', ['Postgres runs at another host,', 'reached through Hyperdrive.'], 'card'],
+    [1, 1, 'Analytics Engine', 'Time-series metrics', ['High-volume writes, sampled', 'reads, three-month retention.'], 'card'],
+    [1, 2, 'Vectorize and AI Search', 'Vector and hybrid search', ['Up to 10 million vectors', 'per index.'], 'card'],
+    [2, 0, 'Postgres on object storage', 'Not offered', ['Lakebase and Neon separate', 'storage from compute this way.'], 'card-muted', 'Gap'],
+    [2, 1, 'Basin', 'Pipelines, Catalog, and SQL', ['Iceberg tables up to petabytes.', 'Basin SQL is read-only.'], 'card-cf'],
+    [2, 2, 'R2', 'S3-compatible, no egress fees', ['Holds the tables and the files', 'for every other cell.'], 'card-cf']
+  ].forEach(([r, c, t, s, body, cls, tag]) => {
+    card(gridSvg, gcols[c], grows[r], GW, GH, t, s, cls);
+    lines(gridSvg, gcols[c] + 14, grows[r] + 62, body);
+    if (tag) el('text', { class: 't-cf', x: gcols[c] + GW - 14, y: grows[r] + 23, 'text-anchor': 'end' }, gridSvg, tag);
+  });
 
   // Visual 1: Warehouse, lakehouse, engine per task
   const shiftSvg = document.getElementById('shift-diagram');

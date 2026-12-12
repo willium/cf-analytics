@@ -374,7 +374,7 @@
             <td>Managed Postgres</td>
           </tr>
           <tr>
-            <td>Search and vectors<span class="sub">Text and embeddings</span></td>
+            <td>Retrieval backend<span class="sub">Search over text and embeddings, for apps and agents</span></td>
             <td class="cf-col"><a href="https://developers.cloudflare.com/vectorize/">Vectorize</a>, <a href="https://developers.cloudflare.com/ai-search/">AI Search</a></td>
             <td>—</td>
             <td>Cortex Search</td>
@@ -394,7 +394,7 @@
         </tbody>
       </table>
     </div>
-    <p class="note">Independent tools fill single layers: dlt/Fivetran for ingestion, <a href="https://turbopuffer.com/">turbopuffer</a> for search on object storage, Hex/marimo for notebooks/data apps, Modal for sandboxes that run DuckDB.</p>
+    <p class="note">Independent tools fill single layers: dlt/Fivetran for ingestion, <a href="https://turbopuffer.com/">turbopuffer</a> for retrieval on object storage, Hex/marimo for notebooks/data apps, Modal for sandboxes that run DuckDB.</p>
   </section>
 
   <section id="gaps" class="sec">
@@ -436,14 +436,15 @@
             <td>MotherDuck Dives, Hex, marimo</td>
           </tr>
           <tr>
-            <td>5. Search on object storage</td>
+            <td>5. Retrieval backend</td>
             <td>Vectorize: 10 million vectors per index. AI Search: hybrid search over R2 files.</td>
-            <td>Vector and full-text indexes in R2, one namespace per tenant.</td>
+            <td>Vector and full-text indexes in R2, one namespace per tenant, no per-index ceiling.</td>
             <td>turbopuffer, Databricks Vector Search, S3 Vectors</td>
           </tr>
         </tbody>
       </table>
     </div>
+    <p class="note">Retrieval has two shapes. A retrieval backend answers many queries fast from indexes on object storage, like <a href="https://turbopuffer.com/">turbopuffer</a>. An analytical engine answers occasional filtered searches next to the rows, like <a href="https://lkuffo.com/duckir-vector-search-duckdb/">DuckIR</a> in DuckDB. Gap 5 is the first shape. The second comes with the engine in gap 1.</p>
     <section aria-labelledby="pipelines-coverage">
       <h3 class="subsec-title" id="pipelines-coverage">Gap 2 in detail: what Basin Pipelines covers</h3>
       <p class="text">Pipelines ingests events that an app or Cloudflare emits. No pull, and no changes after data lands.</p>
@@ -877,7 +878,7 @@
     [0, 2, 'Artifacts and Sandbox', 'Git repos and a file system', ['Working files that an agent', 'can fork.'], 'card'],
     [1, 0, 'D1', 'SQLite, 10 GB per database', ['Postgres runs at another host,', 'reached through Hyperdrive.'], 'card'],
     [1, 1, 'Analytics Engine', 'Time-series metrics', ['High-volume writes, sampled', 'reads, three-month retention.'], 'card'],
-    [1, 2, 'Vectorize and AI Search', 'Vector and hybrid search', ['Up to 10 million vectors', 'per index.'], 'card'],
+    [1, 2, 'Vectorize and AI Search', 'Retrieval: vector and hybrid search', ['Up to 10 million vectors', 'per index.'], 'card'],
     [2, 0, 'Postgres on object storage', 'Not offered', ['Lakebase and Neon separate', 'storage from compute this way.'], 'card-muted', 'Gap'],
     [2, 1, 'Basin', 'Pipelines, Catalog, and SQL', ['Iceberg tables up to petabytes.', 'Basin SQL is read-only.'], 'card-cf'],
     [2, 2, 'R2', 'S3-compatible, no egress fees', ['Holds the tables and the files', 'for every other cell.'], 'card-cf']
